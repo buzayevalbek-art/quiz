@@ -140,3 +140,25 @@ test('parseSum', () => {
   assert.equal(parseSum('сто'), 0);
   assert.equal(parseSum('-5'), 0);
 });
+
+const submitFrom = (env, f, ip, phone) =>
+  worker.fetch(new Request('https://x.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ ...lead, event_id: undefined, phone }) }), env, {}, f);
+
+test('spam limit: 5 leads per hour from one address, then 429 and nothing sent', async () => {
+  const env = makeEnv(); const f = fake();
+  for (let i = 0; i < 5; i++) assert.equal((await submitFrom(env, f, '1.2.3.4', `870100000${10 + i}`)).status, 200);
+  const r = await submitFrom(env, f, '1.2.3.4', '87019999999');
+  assert.equal(r.status, 429);
+  assert.equal(f.of('sendMessage').length, 5);
+  assert.equal((await submitFrom(env, f, '5.6.7.8', '87019999999')).status, 200); // другой адрес проходит
+  const keys = [...env.LEADS.m.keys()].join(' ');
+  assert.doesNotMatch(keys, /1\.2\.3\.4|7019999999/); // адрес и номер не хранятся открыто
+});
+
+test('spam limit: same phone — 2 per day, third looks accepted but is not posted', async () => {
+  const env = makeEnv(); const f = fake();
+  for (const ip of ['1.1.1.1', '2.2.2.2']) assert.equal((await submitFrom(env, f, ip, '87011234567')).status, 200);
+  const r = await submitFrom(env, f, '3.3.3.3', '+7 701 123 45 67');
+  assert.equal(r.status, 200); assert.equal((await r.json()).ok, true);
+  assert.equal(f.of('sendMessage').length, 2);
+});

@@ -176,6 +176,31 @@ export async function postCapi(env, event, fetchImpl = fetch) {
   }
 }
 
+// Защита от спама: не больше IP_LIMIT заявок в час с одного адреса и PHONE_LIMIT в сутки на один номер.
+// Адрес и номер хранятся только в виде хэша и сами удаляются через час/сутки.
+export const IP_LIMIT = 5;
+export const PHONE_LIMIT = 2;
+
+async function bump(env, key, limit, ttl) {
+  try {
+    const n = Number((await env.LEADS.get(key)) || 0);
+    if (n >= limit) return false;
+    await env.LEADS.put(key, String(n + 1), { expirationTtl: ttl });
+  } catch (e) {
+    console.log('limit error', String(e)); // если хранилище недоступно, заявку не теряем
+  }
+  return true;
+}
+
+async function checkLimits(env, request, lead) {
+  if (!env.LEADS) return 'ok';
+  const salt = env.TG_WEBHOOK_SECRET || '';
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  if (ip && !(await bump(env, 'rl:ip:' + (await sha256(salt + ip)).slice(0, 32), IP_LIMIT, 3600))) return 'ip';
+  if (!(await bump(env, 'rl:ph:' + (await sha256(salt + lead.digits)).slice(0, 32), PHONE_LIMIT, 86400))) return 'phone';
+  return 'ok';
+}
+
 async function handleLead(request, env, fetchImpl, ctx) {
   if (!env.BOT_TOKEN || !env.CHAT_ID) return json({ ok: false, error: 'Сервер не настроен' }, 500);
   const len = Number(request.headers.get('content-length') || 0);
@@ -193,6 +218,9 @@ async function handleLead(request, env, fetchImpl, ctx) {
   if (raw.website) return json({ ok: true });
   const { lead, error } = parseLead(raw);
   if (error) return json({ ok: false, error }, 422);
+  const limit = await checkLimits(env, request, lead);
+  if (limit === 'ip') return json({ ok: false, error: 'Слишком много заявок. Напишите нам в WhatsApp' }, 429);
+  if (limit === 'phone') return json({ ok: true }); // повтор с того же номера: человеку «принята», в канал не дублируем
   if (!lead.eventId) lead.eventId = crypto.randomUUID();
   const user_data = await buildUserData(lead, request);
   // Для кнопок статусов: храним только зашифрованные данные для Facebook, открытых имени и телефона тут нет.
