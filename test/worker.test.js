@@ -54,3 +54,45 @@ test('CORS: allowed site gets headers, others do not', async () => {
   const bad = await worker.fetch(new Request('https://x.test/api/lead', { method: 'OPTIONS', headers: { origin: 'https://evil.com' } }), e, {}, tg());
   assert.equal(bad.headers.get('access-control-allow-origin'), null);
 });
+
+import { createHash } from 'node:crypto';
+const h = (v) => createHash('sha256').update(v).digest('hex');
+const capiEnv = { ...env, PIXEL_ID: '111222333', CAPI_TOKEN: 'EAAtest', META_TEST_CODE: 'TEST123' };
+const withFb = { ...good, event_id: 'ev-1', fbp: 'fb.1.1700000000.123', fbc: 'fb.1.1700000000.AbC', page: 'https://me.github.io/quiz/' };
+const req = (body) => new Request('https://x.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.34.1.2', 'user-agent': 'UA-test' }, body: JSON.stringify(body) });
+
+test('CAPI: Lead goes to Meta with hashed data and same event_id as pixel', async () => {
+  const f = tg();
+  const r = await worker.fetch(req(withFb), capiEnv, {}, f);
+  assert.equal(r.status, 200);
+  assert.equal(f.calls.length, 2);
+  const { url, body } = f.calls[1];
+  assert.equal(url, 'https://graph.facebook.com/v24.0/111222333/events?access_token=EAAtest');
+  assert.equal(body.test_event_code, 'TEST123');
+  const e = body.data[0];
+  assert.equal(e.event_name, 'Lead'); assert.equal(e.event_id, 'ev-1'); assert.equal(e.action_source, 'website');
+  assert.equal(e.event_source_url, 'https://me.github.io/quiz/');
+  assert.deepEqual(e.user_data.ph, [h('77011234567')]);
+  assert.deepEqual(e.user_data.fn, [h('айдар')]);
+  assert.deepEqual(e.user_data.ct, [h('алматы')]);
+  assert.deepEqual(e.user_data.country, [h('kz')]);
+  assert.equal(e.user_data.fbp, 'fb.1.1700000000.123'); assert.equal(e.user_data.fbc, 'fb.1.1700000000.AbC');
+  assert.equal(e.user_data.client_ip_address, '5.34.1.2'); assert.equal(e.user_data.client_user_agent, 'UA-test');
+  assert.equal(e.custom_data.content_category, '700 тыс. – 1,5 млн ₸');
+  assert.doesNotMatch(JSON.stringify(e), /Айдар|7011234567/); // в Facebook не уходит имя и телефон открытым текстом
+});
+
+test('CAPI: Meta down does not break the lead; off without token; not sent if Telegram failed', async () => {
+  const calls = [];
+  const f = async (url) => { calls.push(url); if (url.includes('graph.facebook.com')) throw new Error('down'); return new Response('{"ok":true}'); };
+  assert.equal((await worker.fetch(req(withFb), capiEnv, {}, f)).status, 200);
+  assert.equal(calls.length, 2);
+  const f2 = tg(); await worker.fetch(req(withFb), env, {}, f2); assert.equal(f2.calls.length, 1);
+  const f3 = tg(false); await worker.fetch(req(withFb), capiEnv, {}, f3); assert.equal(f3.calls.length, 1);
+});
+
+test('CAPI runs in background when the platform gives waitUntil', async () => {
+  const waited = []; const f = tg();
+  await worker.fetch(req(withFb), capiEnv, { waitUntil: (p) => waited.push(p) }, f);
+  assert.equal(waited.length, 1); await Promise.all(waited); assert.equal(f.calls.length, 2);
+});

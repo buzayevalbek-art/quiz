@@ -3,9 +3,12 @@
 // Секреты (задаются командой `npx wrangler secret put ...`, в код не пишутся):
 //   BOT_TOKEN — токен бота от @BotFather
 //   CHAT_ID   — куда слать заявки: закрытый канал (-100…) или ваш личный чат с ботом
+//   CAPI_TOKEN — токен Conversions API из Meta Events Manager (необязательно)
 // Переменная (в wrangler.toml, не секрет):
 //   ALLOWED_ORIGINS — сайты, с которых можно слать заявки, через запятую,
 //                     например https://имя.github.io — нужно, если страница лежит не на этом сервере
+//   PIXEL_ID        — ID пикселя Facebook; вместе с CAPI_TOKEN включает отправку Lead с сервера
+//   META_TEST_CODE  — код из вкладки «Тестовые события» (только на время проверки)
 
 const MAX_BODY = 16 * 1024;
 
@@ -32,6 +35,9 @@ export function parseLead(raw) {
     contact: str(raw.contact, 20),
     utm: {},
     page: str(raw.page, 300),
+    eventId: str(raw.event_id, 64),
+    fbp: str(raw.fbp, 200),
+    fbc: str(raw.fbc, 300),
   };
   if (raw.utm && typeof raw.utm === 'object') {
     for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
@@ -101,7 +107,57 @@ export async function sendToTelegram(env, lead, fetchImpl = fetch) {
   return res.ok && data.ok;
 }
 
-async function handleLead(request, env, fetchImpl) {
+// ---------- Conversions API (Meta) ----------
+const sha256 = async (v) => {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+export async function buildCapiEvent(lead, request, now = Date.now()) {
+  const first = lead.name.toLowerCase().split(/\s+/)[0] || '';
+  const city = lead.city.toLowerCase().replace(/[^\p{L}]/gu, '');
+  const user_data = {
+    ph: [await sha256(lead.digits)],
+    country: [await sha256('kz')],
+    client_ip_address: request.headers.get('cf-connecting-ip') || undefined,
+    client_user_agent: request.headers.get('user-agent') || undefined,
+  };
+  if (first) user_data.fn = [await sha256(first)];
+  if (city) user_data.ct = [await sha256(city)];
+  if (lead.fbp) user_data.fbp = lead.fbp;
+  if (lead.fbc) user_data.fbc = lead.fbc;
+  const event = {
+    event_name: 'Lead',
+    event_time: Math.floor(now / 1000),
+    action_source: 'website',
+    event_source_url: lead.page || undefined,
+    user_data,
+    custom_data: { content_name: 'Опросник', content_category: lead.budget || undefined, need: lead.need.join(', ') },
+  };
+  if (lead.eventId) event.event_id = lead.eventId; // тот же ID, что у пикселя — Facebook не посчитает заявку дважды
+  return event;
+}
+
+export async function sendCapi(env, lead, request, fetchImpl = fetch) {
+  if (!env.CAPI_TOKEN || !env.PIXEL_ID) return 'off';
+  const body = { data: [await buildCapiEvent(lead, request)] };
+  if (env.META_TEST_CODE) body.test_event_code = env.META_TEST_CODE;
+  const ver = env.META_API_VERSION || 'v24.0';
+  try {
+    const res = await fetchImpl(`https://graph.facebook.com/${ver}/${env.PIXEL_ID}/events?access_token=${encodeURIComponent(env.CAPI_TOKEN)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) console.log('CAPI error', res.status, (await res.text()).slice(0, 500));
+    return res.ok ? 'ok' : 'error';
+  } catch (e) {
+    console.log('CAPI error', String(e));
+    return 'error';
+  }
+}
+
+async function handleLead(request, env, fetchImpl, ctx) {
   if (!env.BOT_TOKEN || !env.CHAT_ID) return json({ ok: false, error: 'Сервер не настроен' }, 500);
   const len = Number(request.headers.get('content-length') || 0);
   if (len > MAX_BODY) return json({ ok: false, error: 'Слишком большой запрос' }, 413);
@@ -119,6 +175,12 @@ async function handleLead(request, env, fetchImpl) {
   const { lead, error } = parseLead(raw);
   if (error) return json({ ok: false, error }, 422);
   const sent = await sendToTelegram(env, lead, fetchImpl);
+  // В Facebook отправляем в фоне: заявка не ждёт ответа и не теряется, если Facebook недоступен.
+  if (sent) {
+    const capi = sendCapi(env, lead, request, fetchImpl);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(capi);
+    else await capi;
+  }
   return sent ? json({ ok: true }) : json({ ok: false, error: 'Telegram не принял заявку' }, 502);
 }
 
@@ -135,7 +197,7 @@ export default {
     if (url.pathname === '/api/lead') {
       const cors = corsHeaders(request, env);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-      const res = request.method !== 'POST' ? json({ ok: false, error: 'Только POST' }, 405) : await handleLead(request, env, fetchImpl);
+      const res = request.method !== 'POST' ? json({ ok: false, error: 'Только POST' }, 405) : await handleLead(request, env, fetchImpl, ctx);
       for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
       return res;
     }

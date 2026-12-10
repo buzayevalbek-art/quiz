@@ -138,7 +138,11 @@ const TG_LINK='https://t.me/your_username'; // ваш Telegram
 const KEY='quizDraft4';
 const API_URL='https://quiz-leads.buzayevalbek.workers.dev';                       // адрес сервера заявок, например https://quiz-leads.имя.workers.dev — пусто: тот же сайт
 const API=(API_URL||'')+'/api/lead';
-const track=(type,name,data)=>{try{if(window.fbq)window.fbq(type,name,data||{})}catch(e){}};
+const track=(type,name,data,opts)=>{try{if(window.fbq)window.fbq(type,name,data||{},opts||{})}catch(e){}};
+/* Метки Facebook для Conversions API: клик по рекламе (fbclid → fbc) и браузер (fbp) */
+const FB=(()=>{const id=new URLSearchParams(location.search).get('fbclid');try{if(id)sessionStorage.setItem('fbclid',id);return {fbclid:id||sessionStorage.getItem('fbclid')||'',t:Date.now()}}catch(e){return {fbclid:id||'',t:Date.now()}}})();
+const cookie=n=>(document.cookie.match('(?:^|; )'+n+'=([^;]*)')||[])[1]||'';
+const fbIds=()=>({fbp:cookie('_fbp'),fbc:cookie('_fbc')||(FB.fbclid?`fb.1.${FB.t}.${FB.fbclid}`:'')});
 const UTM=(()=>{const p=new URLSearchParams(location.search),o={};for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(p.get(k))o[k]=p.get(k);try{if(Object.keys(o).length)sessionStorage.setItem('utm',JSON.stringify(o));return JSON.parse(sessionStorage.getItem('utm'))||o}catch(e){return o}})();
 
 const I={
@@ -270,13 +274,13 @@ Q.addEventListener('click',e=>{
 });
 async function submit(btn){
  btn.disabled=true;btn.textContent='Отправляем…';
- const body={need:[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))],niche:st.niche,size:st.size,budget:st.budget,timing:st.timing,auto:st.auto,now:st.now,wish:st.wish,name:st.name,phone:st.phone,city:st.city,contact:st.contact,utm:UTM,page:location.href.slice(0,300),website:document.getElementById('website')?.value||''};
+ const body={need:[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))],niche:st.niche,size:st.size,budget:st.budget,timing:st.timing,auto:st.auto,now:st.now,wish:st.wish,name:st.name,phone:st.phone,city:st.city,contact:st.contact,utm:UTM,page:location.href.slice(0,300),event_id:st.eventId||(st.eventId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2))),...fbIds(),website:document.getElementById('website')?.value||''};
  let ok=false;
  try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
   const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});clearTimeout(t);
   ok=r.ok&&(await r.json().catch(()=>({}))).ok===true}catch(err){}
  st.sent=ok;st.step=5;
- if(ok)track('track','Lead',{content_name:'Опросник',content_category:st.budget,need:body.need.join(', ')});render(true);
+ if(ok)track('track','Lead',{content_name:'Опросник',content_category:st.budget,need:body.need.join(', ')},{eventID:body.event_id});render(true);
 }
 Q.addEventListener('change',sync);
 render();
