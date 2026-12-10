@@ -58,7 +58,7 @@ test('CORS: allowed site gets headers, others do not', async () => {
 import { createHash } from 'node:crypto';
 const h = (v) => createHash('sha256').update(v).digest('hex');
 const capiEnv = { ...env, PIXEL_ID: '111222333', CAPI_TOKEN: 'EAAtest', META_TEST_CODE: 'TEST123' };
-const withFb = { ...good, event_id: 'ev-1', fbp: 'fb.1.1700000000.123', fbc: 'fb.1.1700000000.AbC', page: 'https://me.github.io/quiz/' };
+const withFb = { ...good, event_id: 'ev-00000001', fbp: 'fb.1.1700000000.123', fbc: 'fb.1.1700000000.AbC', page: 'https://me.github.io/quiz/' };
 const req = (body) => new Request('https://x.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.34.1.2', 'user-agent': 'UA-test' }, body: JSON.stringify(body) });
 
 test('CAPI: Lead goes to Meta with hashed data and same event_id as pixel', async () => {
@@ -70,7 +70,7 @@ test('CAPI: Lead goes to Meta with hashed data and same event_id as pixel', asyn
   assert.equal(url, 'https://graph.facebook.com/v24.0/111222333/events?access_token=EAAtest');
   assert.equal(body.test_event_code, 'TEST123');
   const e = body.data[0];
-  assert.equal(e.event_name, 'Lead'); assert.equal(e.event_id, 'ev-1'); assert.equal(e.action_source, 'website');
+  assert.equal(e.event_name, 'Lead'); assert.equal(e.event_id, 'ev-00000001'); assert.equal(e.action_source, 'website');
   assert.equal(e.event_source_url, 'https://me.github.io/quiz/');
   assert.deepEqual(e.user_data.ph, [h('77011234567')]);
   assert.deepEqual(e.user_data.fn, [h('айдар')]);

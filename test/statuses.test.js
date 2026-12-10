@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import worker from '../src/worker.js';
+import { parseSum } from '../src/statuses.js';
+
+const h = (v) => createHash('sha256').update(v).digest('hex');
+const ID = 'ev-12345678';
+const kv = () => {
+  const m = new Map();
+  return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) };
+};
+const makeEnv = (over = {}) => ({ BOT_TOKEN: '1:T', CHAT_ID: '-1001', CAPI_TOKEN: 'EAA', PIXEL_ID: '111', TG_WEBHOOK_SECRET: 'sec', LEADS: kv(), ...over });
+
+// Поддельные Telegram и Meta: запоминают все вызовы.
+const fake = ({ status = 'administrator' } = {}) => {
+  const calls = [];
+  const f = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : {};
+    const method = url.includes('graph.facebook.com') ? 'META' : url.split('/').pop();
+    calls.push({ method, body });
+    const result = method === 'getChatMember' ? { status } : method === 'getMe' ? { id: 99 } : method === 'sendMessage' ? { message_id: 500 } : true;
+    return new Response(JSON.stringify({ ok: true, result }));
+  };
+  f.calls = calls;
+  f.of = (m) => calls.filter((c) => c.method === m);
+  return f;
+};
+
+const lead = { need: ['CRM-система'], niche: 'Салон', size: '1–3', budget: 'До 300 тыс. ₸', name: 'Айгерим', phone: '87011234567', city: 'Алматы', contact: 'WhatsApp', event_id: ID, page: 'https://me.github.io/quiz/' };
+const submit = (env, f) => worker.fetch(new Request('https://x.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lead) }), env, {}, f);
+const hook = (env, f, update, secret = 'sec') =>
+  worker.fetch(new Request('https://x.test/tg/webhook', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secret }, body: JSON.stringify(update) }), env, {}, f);
+
+const channelMsg = {
+  chat: { id: -1001 }, message_id: 77, text: '🆕 Заявка с опросника\n\nИмя: Айгерим\n#заявка',
+  entities: [{ type: 'bold', offset: 3, length: 19 }],
+  reply_markup: { inline_keyboard: [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }], [{ text: '✅ Целевой', callback_data: `s:q:${ID}` }]] },
+};
+const press = (code, from = { id: 5, first_name: 'Альбек' }) => ({ callback_query: { id: 'cq1', from, data: `s:${code}:${ID}`, message: channelMsg } });
+
+test('lead: buttons under the message, only hashed data stored for 90 days', async () => {
+  const env = makeEnv(); const f = fake();
+  assert.equal((await submit(env, f)).status, 200);
+  const kb = f.of('sendMessage')[0].body.reply_markup.inline_keyboard;
+  assert.equal(kb[0][0].url, 'https://wa.me/77011234567');
+  assert.deepEqual(kb[1].map((b) => b.callback_data), [`s:q:${ID}`, `s:n:${ID}`, `s:d:${ID}`]);
+  const saved = env.LEADS.m.get('lead:' + ID);
+  assert.ok(saved);
+  assert.doesNotMatch(saved, /Айгерим|7011234567|Алматы/);
+  assert.deepEqual(JSON.parse(saved).user_data.ph, [h('77011234567')]);
+});
+
+test('webhook rejects wrong secret', async () => {
+  const env = makeEnv(); const f = fake();
+  assert.equal((await hook(env, f, press('q'), 'wrong')).status, 403);
+  assert.equal(f.calls.length, 0);
+});
+
+test('«Целевой»: QualifiedLead to Meta, status appended, buttons removed, second press ignored', async () => {
+  const env = makeEnv(); const f = fake();
+  await submit(env, fake());
+  assert.equal((await hook(env, f, press('q'))).status, 200);
+  const meta = f.of('META');
+  assert.equal(meta.length, 1);
+  const e = meta[0].body.data[0];
+  assert.equal(e.event_name, 'QualifiedLead'); assert.equal(e.event_id, `${ID}-q`);
+  assert.deepEqual(e.user_data.ph, [h('77011234567')]);
+  const edit = f.of('editMessageText')[0].body;
+  assert.equal(edit.message_id, 77);
+  assert.match(edit.text, /✅ Целевой — Альбек, .* · отправлено в Facebook\n#статус_целевой$/);
+  assert.deepEqual(edit.entities, channelMsg.entities);
+  assert.deepEqual(edit.reply_markup.inline_keyboard, [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }]]);
+  assert.equal(f.of('answerCallbackQuery')[0].body.text, 'Отмечено: целевой');
+  const f2 = fake(); await hook(env, f2, press('n'));
+  assert.equal(f2.of('META').length, 0); assert.equal(f2.of('editMessageText').length, 0);
+  assert.equal(f2.of('answerCallbackQuery')[0].body.text, 'Статус уже стоит');
+});
+
+test('only channel admins can set a status', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const f = fake({ status: 'member' });
+  await hook(env, f, press('q'));
+  assert.equal(f.of('META').length, 0); assert.equal(f.of('editMessageText').length, 0);
+  assert.match(f.of('answerCallbackQuery')[0].body.text, /администратор/);
+});
+
+test('«Нецелевой»: mark only, nothing to Meta', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const f = fake(); await hook(env, f, press('n'));
+  assert.equal(f.of('META').length, 0);
+  assert.match(f.of('editMessageText')[0].body.text, /❌ Нецелевой — Альбек.*\n#статус_нецелевой$/);
+});
+
+test('«Сделка» + reply with sum → Purchase in KZT, reply removed', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const f = fake(); await hook(env, f, press('d'));
+  assert.equal(f.of('META').length, 0);
+  assert.match(f.of('editMessageText')[0].body.text, /Ответьте на эту заявку суммой/);
+  assert.equal(env.LEADS.m.get('deal:-1001:77'), ID);
+
+  const bad = fake();
+  await hook(env, bad, { channel_post: { chat: { id: -1001 }, message_id: 90, text: 'скоро', reply_to_message: channelMsg } });
+  assert.equal(bad.of('META').length, 0); assert.match(bad.of('sendMessage')[0].body.text, /Не понял сумму/);
+
+  const g = fake();
+  await hook(env, g, { channel_post: { chat: { id: -1001 }, message_id: 91, text: '450 000 тг', reply_to_message: channelMsg } });
+  const e = g.of('META')[0].body.data[0];
+  assert.equal(e.event_name, 'Purchase'); assert.equal(e.event_id, `${ID}-d`);
+  assert.equal(e.custom_data.value, 450000); assert.equal(e.custom_data.currency, 'KZT');
+  assert.match(g.of('editMessageText')[0].body.text, /Сумма сделки: 450 000 ₸ · отправлено в Facebook$/);
+  assert.equal(g.of('deleteMessage')[0].body.message_id, 91);
+  assert.equal(env.LEADS.m.has('deal:-1001:77'), false);
+
+  const again = fake();
+  await hook(env, again, { channel_post: { chat: { id: -1001 }, message_id: 92, text: '1000', reply_to_message: channelMsg } });
+  assert.equal(again.calls.length, 0); // повторный ответ по закрытой сделке игнорируется
+});
+
+test('other channel posts are ignored', async () => {
+  const env = makeEnv(); const f = fake();
+  await hook(env, f, { channel_post: { chat: { id: -1001 }, message_id: 5, text: 'Привет' } });
+  assert.equal(f.calls.length, 0);
+});
+
+test('setup: protected by key, registers webhook with secret', async () => {
+  const env = makeEnv(); const f = fake();
+  assert.equal((await worker.fetch(new Request('https://x.test/tg/setup', { method: 'POST', headers: { 'x-setup-key': 'no' } }), env, {}, f)).status, 403);
+  const r = await worker.fetch(new Request('https://x.test/tg/setup', { method: 'POST', headers: { 'x-setup-key': 'sec' } }), env, {}, f);
+  assert.equal(r.status, 200);
+  const sw = f.of('setWebhook')[0].body;
+  assert.equal(sw.url, 'https://x.test/tg/webhook'); assert.equal(sw.secret_token, 'sec');
+  assert.deepEqual(sw.allowed_updates, ['callback_query', 'channel_post']);
+});
+
+test('parseSum', () => {
+  assert.equal(parseSum('450000'), 450000);
+  assert.equal(parseSum('1 250 000 ₸'), 1250000);
+  assert.equal(parseSum('99,5'), 99.5);
+  assert.equal(parseSum('сто'), 0);
+  assert.equal(parseSum('-5'), 0);
+});

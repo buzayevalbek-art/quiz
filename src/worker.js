@@ -1,9 +1,13 @@
+import { handleTelegram, setupWebhook, statusKeyboard } from './statuses.js';
+
 // Сервер опросника: отдаёт страницу из docs/ и принимает заявки на /api/lead,
 // пересылая их в Telegram через вашего бота.
 // Секреты (задаются командой `npx wrangler secret put ...`, в код не пишутся):
 //   BOT_TOKEN — токен бота от @BotFather
 //   CHAT_ID   — куда слать заявки: закрытый канал (-100…) или ваш личный чат с ботом
 //   CAPI_TOKEN — токен Conversions API из Meta Events Manager (необязательно)
+//   TG_WEBHOOK_SECRET — случайная строка: защищает адрес, на который Telegram присылает нажатия кнопок
+// Хранилище (wrangler.toml → kv_namespaces): LEADS — данные заявок для кнопок статусов
 // Переменная (в wrangler.toml, не секрет):
 //   ALLOWED_ORIGINS — сайты, с которых можно слать заявки, через запятую,
 //                     например https://имя.github.io — нужно, если страница лежит не на этом сервере
@@ -45,6 +49,7 @@ export function parseLead(raw) {
       if (v) lead.utm[k] = v;
     }
   }
+  if (!/^[A-Za-z0-9-]{8,40}$/.test(lead.eventId)) lead.eventId = '';
   const digits = lead.phone.replace(/\D/g, '');
   if (!lead.name) return { error: 'Нет имени' };
   if (digits.length < 10 || digits.length > 15) return { error: 'Неверный телефон' };
@@ -91,7 +96,11 @@ export function formatLead(l) {
   ).trim();
 }
 
+export const waButton = (digits) => [{ text: 'Написать в WhatsApp', url: `https://wa.me/${digits}` }];
+
 export async function sendToTelegram(env, lead, fetchImpl = fetch) {
+  const keyboard = [waButton(lead.digits)];
+  if (env.LEADS && lead.eventId) keyboard.push(statusKeyboard(lead.eventId));
   const res = await fetchImpl(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -100,7 +109,7 @@ export async function sendToTelegram(env, lead, fetchImpl = fetch) {
       text: formatLead(lead),
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: 'Написать в WhatsApp', url: `https://wa.me/${lead.digits}` }]] },
+      reply_markup: { inline_keyboard: keyboard },
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -113,7 +122,7 @@ const sha256 = async (v) => {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-export async function buildCapiEvent(lead, request, now = Date.now()) {
+export async function buildUserData(lead, request) {
   const first = lead.name.toLowerCase().split(/\s+/)[0] || '';
   const city = lead.city.toLowerCase().replace(/[^\p{L}]/gu, '');
   const user_data = {
@@ -126,6 +135,11 @@ export async function buildCapiEvent(lead, request, now = Date.now()) {
   if (city) user_data.ct = [await sha256(city)];
   if (lead.fbp) user_data.fbp = lead.fbp;
   if (lead.fbc) user_data.fbc = lead.fbc;
+  return user_data;
+}
+
+export async function buildCapiEvent(lead, request, now = Date.now(), user_data) {
+  user_data = user_data || (await buildUserData(lead, request));
   const event = {
     event_name: 'Lead',
     event_time: Math.floor(now / 1000),
@@ -138,9 +152,14 @@ export async function buildCapiEvent(lead, request, now = Date.now()) {
   return event;
 }
 
-export async function sendCapi(env, lead, request, fetchImpl = fetch) {
+export async function sendCapi(env, lead, request, fetchImpl = fetch, user_data) {
+  return postCapi(env, await buildCapiEvent(lead, request, Date.now(), user_data), fetchImpl);
+}
+
+// Отправить любое событие в Conversions API. Возвращает 'ok' | 'error' | 'off' (не настроено).
+export async function postCapi(env, event, fetchImpl = fetch) {
   if (!env.CAPI_TOKEN || !env.PIXEL_ID) return 'off';
-  const body = { data: [await buildCapiEvent(lead, request)] };
+  const body = { data: [event] };
   if (env.META_TEST_CODE) body.test_event_code = env.META_TEST_CODE;
   const ver = env.META_API_VERSION || 'v24.0';
   try {
@@ -174,10 +193,17 @@ async function handleLead(request, env, fetchImpl, ctx) {
   if (raw.website) return json({ ok: true });
   const { lead, error } = parseLead(raw);
   if (error) return json({ ok: false, error }, 422);
+  if (!lead.eventId) lead.eventId = crypto.randomUUID();
+  const user_data = await buildUserData(lead, request);
+  // Для кнопок статусов: храним только зашифрованные данные для Facebook, открытых имени и телефона тут нет.
+  if (env.LEADS) {
+    const saved = { user_data, page: lead.page, budget: lead.budget, need: lead.need.join(', '), at: Date.now() };
+    try { await env.LEADS.put('lead:' + lead.eventId, JSON.stringify(saved), { expirationTtl: 90 * 86400 }); } catch (e) { console.log('KV error', String(e)); }
+  }
   const sent = await sendToTelegram(env, lead, fetchImpl);
   // В Facebook отправляем в фоне: заявка не ждёт ответа и не теряется, если Facebook недоступен.
   if (sent) {
-    const capi = sendCapi(env, lead, request, fetchImpl);
+    const capi = sendCapi(env, lead, request, fetchImpl, user_data);
     if (ctx && ctx.waitUntil) ctx.waitUntil(capi);
     else await capi;
   }
@@ -201,6 +227,8 @@ export default {
       for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
       return res;
     }
+    if (url.pathname === '/tg/webhook' && request.method === 'POST') return handleTelegram(request, env, fetchImpl);
+    if (url.pathname === '/tg/setup' && request.method === 'POST') return setupWebhook(request, env, fetchImpl);
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
   },
 };

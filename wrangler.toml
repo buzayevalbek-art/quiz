@@ -13,3 +13,8 @@ run_worker_first = ["/api/*"]
 [vars]
 ALLOWED_ORIGINS = "https://buzayevalbek-art.github.io"
 PIXEL_ID = "1118727654018588"
+
+# Хранилище заявок для кнопок статусов (зашифрованные данные для Facebook, 90 дней).
+[[kv_namespaces]]
+binding = "LEADS"
+id = "964f107d333545efb1e0deff6856113f"
