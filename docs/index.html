@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Опросник: система для бизнеса</title>
+<meta name="claude:search" content="Черновик сайта-опросника на русском для заявок на разработку CRM-системы, системы учёта, аналитики, а также Telegram-бота, ИИ-агента и сайта. Посетитель по шагам выбирает, что нужно, указывает нишу и размер бизнеса, отмечает, что хочет оцифровать и автоматизировать, оставляет контакты и видит сводку заявки. Квиз в стиле светлых скруглённых карточек с чёрными круглыми кнопками и синим акцентом.">
+<style>
+/*
+VOICE: спокойный, деловой, на «вы» — как консультант, который задаёт точные вопросы
+IDEA: бриф для разработчика, который заполняется сам по ходу ответов
+PICTURE: сам опросник в первом экране, под ним карточка «Ваша система» собирается из выбранных модулей
+COLOUR and TYPE: светло-серый фон, почти белые карточки, чёрные кнопки, синий акцент, лайм для «можно добавить»; SF Pro
+LAYOUT: одна колонка до 760px, прогресс сверху карточки, кнопки «Назад/Дальше» снизу
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#e8e8e5,#0f0f10);--card:light-dark(#f6f6f4,#1a1a1c);--card2:light-dark(#ffffff,#232326);
+--ink:light-dark(#111110,#f2f2ef);--mute:light-dark(#6b6b66,#9b9b96);--line:light-dark(#e2e2dd,#2c2c30);
+--acc:light-dark(#1f3fd6,#7d93ff);--accbg:light-dark(#1f3fd6,#3a55e8);--soft:light-dark(#e6e9fb,#262b45);--lime:#d9f75a;
+--btn:light-dark(#111110,#f2f2ef);--btnink:light-dark(#f6f6f4,#111110);--err:light-dark(#c8321f,#ff8a78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "SF Pro Text","SF Pro Display",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(3vw,12px) 48px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:18px 6px}
+.logo{display:flex;gap:8px;align-items:center;font-weight:600;text-decoration:none}.logo i{width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.pill{background:var(--card);padding:9px 16px;border-radius:999px;font-size:14px;text-decoration:none}
+.card{background:var(--card);border-radius:28px;padding:clamp(20px,4vw,40px);margin-bottom:14px}
+h1{font:600 clamp(34px,6.4vw,58px)/1.05 "SF Pro Display",-apple-system,system-ui,sans-serif;letter-spacing:-.045em;margin:0 0 14px;text-wrap:balance}
+h1 span{color:var(--acc)}
+h2{font:600 clamp(24px,3.6vw,30px)/1.12 "SF Pro Display",-apple-system,system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 6px;text-wrap:balance}
+.lead{font-size:clamp(17px,2.2vw,20px);line-height:1.45;margin:0 0 16px;max-width:600px}
+.sub{color:var(--mute);font-size:15px;margin:0 0 18px}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{display:inline-flex;gap:6px;align-items:center;background:var(--card2);border-radius:999px;padding:7px 13px;font-size:14px}
+.ic{width:16px;height:16px;flex:none}
+.draft{font-size:13px;color:var(--mute);text-align:center;margin:6px 0 12px}
+/* progress */
+.prog{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute);margin-bottom:10px}
+.bar{height:6px;border-radius:9px;background:var(--line);margin-bottom:26px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accbg);border-radius:9px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.label{font-size:14px;font-weight:600;margin:22px 0 10px}
+.label small{font-weight:400;color:var(--mute)}
+/* option cards */
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.opt{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) 22px;gap:12px;align-items:center;text-align:left;background:var(--card2);border:2px solid transparent;border-radius:18px;padding:14px;color:var(--ink);font:inherit;cursor:pointer;min-height:72px;transition:border-color .15s,transform .15s}
+.opt:active{transform:scale(.985)}
+.opt b{display:block;font-weight:600;font-size:16px}.opt small{display:block;color:var(--mute);font-size:13px;line-height:1.35;margin-top:2px}
+.opt .ico{width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--acc);display:grid;place-items:center}
+.opt .ico svg{width:20px;height:20px}
+.opt .chk{width:22px;height:22px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;color:#fff}
+.opt[aria-pressed=true]{border-color:var(--accbg)}
+.opt[aria-pressed=true] .chk{background:var(--accbg);border-color:var(--accbg)}
+.opt .chk svg{width:14px;height:14px;opacity:0}.opt[aria-pressed=true] .chk svg{opacity:1}
+.opt.all{grid-column:1/-1;background:light-dark(#111110,#2a2a2e);color:#f6f6f4}
+.opt.all small{color:#b8b8b2}.opt.all .ico{background:#ffffff1a;color:var(--lime)}
+.opt.add .ico{background:light-dark(#eef8c4,#3a4214);color:light-dark(#4a5a00,var(--lime))}
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid transparent;background:var(--card2);color:var(--ink);font:inherit;font-size:15px;padding:9px 15px;border-radius:999px;cursor:pointer;min-height:44px}
+.chip[aria-pressed=true]{background:var(--accbg);color:#fff}
+input,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--card2);border:2px solid transparent;border-radius:16px;padding:13px 15px;outline:none}
+textarea{min-height:110px;resize:vertical;line-height:1.45}
+input:focus,textarea:focus{border-color:var(--accbg)}
+.opt:focus-visible,.chip:focus-visible,.next:focus-visible,.back:focus-visible,.go:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.field{margin-bottom:12px}.field label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.err{color:var(--err);font-size:14px;min-height:21px;margin:12px 0 0}
+/* nav */
+.navs{display:flex;gap:10px;margin-top:18px}
+.back{flex:none;min-height:56px;padding:0 22px;border-radius:999px;border:0;background:var(--card2);color:var(--ink);font:600 16px/1 inherit;cursor:pointer}
+.next,.go{flex:1;min-height:56px;border-radius:999px;border:0;background:var(--btn);color:var(--btnink);font:600 17px/1 inherit;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px;text-decoration:none}
+.step{animation:in .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(8px);filter:blur(4px)}}
+/* summary */
+.sys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.sys .m{background:var(--accbg);color:#fff;border-radius:999px;padding:6px 12px;font-size:14px;font-weight:500}
+.sys .m.x{background:var(--lime);color:#111}
+.sys .plus{color:var(--mute)}
+.sys .empty{color:var(--mute);font-size:15px}
+.brief{background:var(--card2);border-radius:18px;padding:6px 16px;margin:16px 0}
+.brief div{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.brief div:first-child{border:0}.brief dt{color:var(--mute)}.brief dd{margin:0}
+.done{width:56px;height:56px;border-radius:18px;background:var(--lime);display:grid;place-items:center;margin-bottom:14px}
+.row2{display:flex;gap:10px;flex-wrap:wrap}.row2 .go{flex:1 1 220px}
+.go.wa{background:#1fa855;color:#fff}.go.ghost{background:var(--card2);color:var(--ink)}
+.how{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+.how li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.how span{width:32px;height:32px;border-radius:10px;background:var(--soft);color:var(--acc);display:grid;place-items:center;font-weight:600;font-size:14px}
+.foot{text-align:center;font-size:13px;color:var(--mute);line-height:1.8;margin-top:10px}
+@media(max-width:600px){.opts,.grid2{grid-template-columns:minmax(0,1fr)}.brief div{grid-template-columns:minmax(0,1fr);gap:2px}.back{padding:0 18px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script>
+/* Пиксель Facebook (Meta). Вставьте ID пикселя из Events Manager — без него пиксель не загружается. */
+window.PIXEL_ID='';
+if(window.PIXEL_ID){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init',window.PIXEL_ID);fbq('track','PageView');}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="logo" href="#"><i></i>Ваш бренд</a>
+  <a class="pill" href="#">Наши работы</a>
+</header>
+<p class="draft">Черновик: тексты и контакты — образцы, замените своими.</p>
+
+<section class="card">
+  <h1>Соберём систему <span>под ваш бизнес</span></h1>
+  <p class="lead">CRM, учёт, аналитика, бот или ИИ-агент. Ответьте на 5 вопросов — свяжемся, разберём задачи и сделаем демо-версию под ваш бизнес.</p>
+  <div class="tags">
+    <span class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>2 минуты</span>
+    <span class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg>Бесплатное демо</span>
+    <span class="tag"><svg class="ic" viewBox="0 0 24 24" fill="#1fa855"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Ответ в WhatsApp или Telegram</span>
+  </div>
+</section>
+
+<section class="card" id="quiz" aria-live="polite"></section>
+
+<section class="card">
+  <h2>Ваша система</h2>
+  <p class="sub" style="margin:0">Собирается из того, что вы выбираете.</p>
+  <div class="sys" id="sys"></div>
+</section>
+
+<footer class="foot">
+  Отправляя заявку, вы соглашаетесь с <a href="#">политикой конфиденциальности</a><br>
+  © Ваш бренд · <a href="#">Telegram</a> · <a href="#">Instagram</a>
+</footer>
+</div>
+
+<script>
+{
+const WA_NUMBER='77000000000';           // ваш номер WhatsApp, только цифры
+const TG_LINK='https://t.me/your_username'; // ваш Telegram
+const KEY='quizDraft4';
+const API_URL='';                       // адрес сервера заявок, например https://quiz-leads.имя.workers.dev — пусто: тот же сайт
+const API=(API_URL||'')+'/api/lead';
+const track=(type,name,data)=>{try{if(window.fbq)window.fbq(type,name,data||{})}catch(e){}};
+const UTM=(()=>{const p=new URLSearchParams(location.search),o={};for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(p.get(k))o[k]=p.get(k);try{if(Object.keys(o).length)sessionStorage.setItem('utm',JSON.stringify(o));return JSON.parse(sessionStorage.getItem('utm'))||o}catch(e){return o}})();
+
+const I={
+crm:'<path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+acc:'<path d="M4 4h16v16H4zM4 9h16M9 9v11" fill="none" stroke="currentColor" stroke-width="2"/>',
+ana:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+all:'<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor"/>',
+bot:'<path d="M21 4 3 11l6 2 2 6 3-4 5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+ai:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" fill="currentColor"/>',
+wa:'<path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+app:'<rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+pay:'<rect x="2" y="5" width="20" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 10h20M6 15h4" stroke="currentColor" stroke-width="2"/>',
+int:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+call:'<path d="M5 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 12l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 3 5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+cab:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 18.5a6 6 0 0 1 11 0" fill="none" stroke="currentColor" stroke-width="2"/>',
+web:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="currentColor" stroke-width="2"/>'};
+const check='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>';
+
+const MAIN=[['crm','CRM-система','Клиенты, заявки, сделки, воронка'],['acc','Система учёта','Склад, товары, финансы, расходы'],['ana','Аналитика','Дашборды: выручка, реклама, сотрудники']];
+const ADD=[['bot','Telegram-бот','Заявки, запись, оплата, уведомления'],['ai','ИИ-агент','Отвечает клиентам, сам заполняет CRM'],['web','Сайт','Лендинг или сайт с формой и оплатой'],
+['wa','WhatsApp-бот и рассылки','Ответы, напоминания, массовые рассылки'],['pay','Оплата через Kaspi','Счета, ссылки на оплату, автоплатежи'],['int','Интеграции','1С, МойСклад, Kaspi магазин, Instagram'],
+['call','Телефония','Запись и анализ звонков менеджеров'],['cab','Личный кабинет клиента','Заказы, оплаты и документы онлайн'],['app','Мобильное приложение','Для клиентов или сотрудников']];
+const SIZE=['1–3','4–9','10–15','16–24','25–35','Больше 35'];
+const AUTO=[['Клиенты и продажи',['Заявки и клиенты','Продажи и сделки','Онлайн-запись и расписание','Контроль менеджеров и звонков','Повторные продажи и лояльность','Рассылки и напоминания']],
+['Склад и товары',['Склад и остатки','Закупки и поставщики','Kaspi магазин: заказы и остатки','Доставка и курьеры','Производство и заказы']],
+['Деньги',['Финансы и расходы','Касса и смены','Себестоимость и наценка','Долги клиентов','Оплаты Kaspi','Документы, счета, договоры']],
+['Команда',['Задачи и контроль','Зарплаты и KPI сотрудников','Учёт рабочего времени']],
+['Отчёты и маркетинг',['Отчёты для владельца','Реклама и её окупаемость','Отзывы и качество сервиса']]];
+const BUDGET=['До 300 тыс. ₸','300–700 тыс. ₸','700 тыс. – 1,5 млн ₸','1,5–3 млн ₸','Больше 3 млн ₸','Пока не знаю, нужна консультация'];
+const TIMING=['Срочно, за 2 недели','В течение месяца','За 1–3 месяца','Пока изучаю варианты'];
+const NOW=['Excel / Google Таблицы','Тетрадь / блокнот','1С','МойСклад','WhatsApp-чаты','Другая CRM','Нигде'];
+
+let st={step:0,main:[],add:[],niche:'',size:'',auto:[],now:[],wish:'',budget:'',timing:'',name:'',phone:'',city:'',contact:'WhatsApp',sent:false};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')st={...st,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const name=(list,k)=>list.find(x=>x[0]===k)[1];
+const Q=document.getElementById('quiz');
+const TOTAL=5;
+
+const opt=(id,t,d,on,cls='')=>`<button type="button" class="opt ${cls}" data-o="${id}" aria-pressed="${on}"><span class="ico"><svg viewBox="0 0 24 24">${I[id]}</svg></span><span><b>${t}</b><small>${d}</small></span><span class="chk">${check}</span></button>`;
+const chips=(group,list,sel,multi)=>`<div class="chips" data-g="${group}" data-multi="${multi}">${list.map(t=>`<button type="button" class="chip" aria-pressed="${multi?sel.includes(t):sel===t}">${esc(t)}</button>`).join('')}</div>`;
+const head=(n,title,sub)=>`<div class="prog"><span>Шаг ${n} из ${TOTAL}</span><span>${Math.round((n-1)/TOTAL*100)}%</span></div><div class="bar"><i style="width:${(n-1)/TOTAL*100}%"></i></div><h2>${title}</h2><p class="sub">${sub}</p>`;
+const nav=(n,label='Дальше')=>`<p class="err" id="err"></p><div class="navs">${n>1?'<button type="button" class="back" id="back">Назад</button>':''}<button type="button" class="next" id="next">${label}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>`;
+
+const views=[
+()=>{const all=MAIN.every(m=>st.main.includes(m[0]));
+ return head(1,'Что вам нужно?','Можно выбрать несколько.')+
+ `<div class="opts">${MAIN.map(([k,t,d])=>opt(k,t,d,st.main.includes(k))).join('')}${opt('all','Всё вместе','CRM + учёт + аналитика в одной системе',all,'all')}</div>
+ <div class="label">Можно добавить <small>· по желанию</small></div>
+ <div class="opts">${ADD.map(([k,t,d])=>opt(k,t,d,st.add.includes(k),'add')).join('')}</div>`+nav(1)},
+()=>head(2,'Какой у вас бизнес?','Ниша и размер команды — от этого зависит, что войдёт в систему и сколько она будет стоить.')+
+ `<div class="field"><label for="niche">Ниша</label><input id="niche" placeholder="Например: стоматология, 2 филиала" value="${esc(st.niche)}" maxlength="120"></div>
+ <div class="label">Сколько человек в команде</div>${chips('size',SIZE,st.size,false)}`+nav(2),
+()=>head(3,'Что хотите оцифровать и автоматизировать?','Отметьте всё, что сейчас отнимает время или теряется.')+
+ AUTO.map(([g,list])=>`<div class="label">${g}</div>${chips('auto',list,st.auto,true)}`).join('')+
+ `<div class="label">Где сейчас ведёте учёт</div>${chips('now',NOW,st.now,true)}
+ <div class="label">Своими словами <small>· по желанию</small></div>
+ <textarea id="wish" maxlength="1000" placeholder="Например: заявки приходят в WhatsApp и Instagram, теряются. Хочу, чтобы всё падало в одну CRM и бот напоминал менеджеру.">${esc(st.wish)}</textarea>`+nav(3),
+()=>head(4,'Бюджет и сроки','Чтобы предложить решение, которое подходит по деньгам. Это не окончательная цена — её назовём после демо.')+
+ `<div class="label">Какой бюджет готовы выделить</div>${chips('budget',BUDGET,st.budget,false)}
+ <div class="label">Когда нужно запустить <small>· по желанию</small></div>${chips('timing',TIMING,st.timing,false)}`+nav(4),
+()=>head(5,'Как с вами связаться?','Оставьте контакты — в ближайшее время я с вами свяжусь.')+
+ `<div class="grid2"><div class="field"><label for="nm">Имя</label><input id="nm" autocomplete="given-name" value="${esc(st.name)}" maxlength="60"></div>
+ <div class="field"><label for="ph">Телефон</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00" value="${esc(st.phone)}" maxlength="20"></div></div>
+ <div class="field"><label for="ct">Город <small style="font-weight:400;color:var(--mute)">· по желанию</small></label><input id="ct" autocomplete="address-level2" value="${esc(st.city)}" maxlength="40"></div>
+ <div class="label">Где удобнее общаться</div>${chips('contact',['WhatsApp','Telegram','Звонок'],st.contact,false)}
+ <input id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">`+nav(5,'Отправить заявку'),
+()=>st.sent
+ ?`<div class="done"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg></div>
+ <h2>Заявка принята, ${esc(st.name)}!</h2><p class="sub" style="margin:0">В ближайшее время я с вами свяжусь.</p>`
+ :`<h2>${esc(st.name)}, заявка не отправилась</h2><p class="sub">Похоже, проблема со связью. Отправьте её одним нажатием — текст уже написан.</p>
+ <div class="row2"><a class="go wa" href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text())}">Отправить в WhatsApp</a>
+ <button type="button" class="go ghost" id="retry">Попробовать ещё раз</button></div>
+ <p class="err" id="err"></p>`
+];
+
+function brief(){
+ const sys=[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))].join(', ');
+ return [['Нужно',sys],['Ниша',st.niche],['Команда',st.size],['Бюджет',st.budget],['Сроки',st.timing||'—'],['Автоматизировать',st.auto.join(', ')],['Сейчас ведут в',st.now.join(', ')||'—'],['Подробнее',st.wish||'—'],['Контакт',`${st.name}, ${st.phone}${st.city?', '+st.city:''} · ${st.contact}`]];
+}
+const text=()=>'Заявка с сайта\n'+brief().map(([k,v])=>`${k}: ${v}`).join('\n');
+
+function sysView(){
+ const m=st.main.map(k=>`<span class="m">${name(MAIN,k)}</span>`),a=st.add.map(k=>`<span class="m x">${name(ADD,k)}</span>`);
+ const all=[...m,...a];
+ document.getElementById('sys').innerHTML=all.length?all.join('<span class="plus">+</span>'):'<span class="empty">Пока ничего не выбрано — начните с шага 1.</span>';
+}
+
+function render(focus){
+ Q.innerHTML=`<div class="step">${views[st.step]()}</div>`;sysView();save();
+ if(focus)Q.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
+}
+function sync(){
+ const v=id=>{const e=document.getElementById(id);return e?e.value.trim():null};
+ if(v('niche')!==null)st.niche=v('niche');
+ if(v('wish')!==null)st.wish=v('wish');
+ if(v('nm')!==null){st.name=v('nm');st.phone=v('ph');st.city=v('ct')}
+ save();
+}
+function validate(){
+ const s=st.step;
+ if(s===0&&!st.main.length&&!st.add.length)return 'Выберите хотя бы один пункт.';
+ if(s===1&&!st.niche)return 'Напишите, чем занимается ваш бизнес.';
+ if(s===1&&!st.size)return 'Укажите размер команды.';
+ if(s===2&&!st.auto.length&&!st.wish)return 'Отметьте хотя бы одну задачу или опишите своими словами.';
+ if(s===3&&!st.budget)return 'Выберите бюджет — или «Пока не знаю».';
+ if(s===4&&!st.name)return 'Напишите, как к вам обращаться.';
+ if(s===4&&st.phone.replace(/\D/g,'').length<10)return 'Проверьте номер телефона.';
+ return '';
+}
+
+Q.addEventListener('click',e=>{
+ const o=e.target.closest('.opt');
+ if(o){const k=o.dataset.o;if(!st.started){st.started=true;track('trackCustom','QuizStart')}
+  if(k==='all'){const on=MAIN.every(m=>st.main.includes(m[0]));st.main=on?[]:MAIN.map(m=>m[0])}
+  else{const list=MAIN.some(m=>m[0]===k)?'main':'add';st[list]=st[list].includes(k)?st[list].filter(x=>x!==k):[...st[list],k]}
+  render();Q.querySelector(`[data-o="${k}"]`)?.focus();return}
+ const c=e.target.closest('.chip');
+ if(c){sync();const g=c.closest('.chips'),key=g.dataset.g,t=c.textContent;
+  if(g.dataset.multi==='true')st[key]=st[key].includes(t)?st[key].filter(x=>x!==t):[...st[key],t];
+  else st[key]=st[key]===t&&key!=='contact'?'':t;
+  render();[...Q.querySelectorAll(`[data-g="${key}"] .chip`)].find(x=>x.textContent===t)?.focus();return}
+ if(e.target.closest('#next')){sync();const m=validate();if(m){document.getElementById('err').textContent=m;return}
+  if(st.step===4){submit(e.target.closest('#next'));return}
+  st.step++;track('trackCustom','QuizStep',{step:st.step+1});render(true);return}
+ if(e.target.closest('#retry')){submit(e.target.closest('#retry'));return}
+ if(e.target.closest('#back')){sync();st.step--;render(true);return}
+});
+async function submit(btn){
+ btn.disabled=true;btn.textContent='Отправляем…';
+ const body={need:[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))],niche:st.niche,size:st.size,budget:st.budget,timing:st.timing,auto:st.auto,now:st.now,wish:st.wish,name:st.name,phone:st.phone,city:st.city,contact:st.contact,utm:UTM,page:location.href.slice(0,300),website:document.getElementById('website')?.value||''};
+ let ok=false;
+ try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
+  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});clearTimeout(t);
+  ok=r.ok&&(await r.json().catch(()=>({}))).ok===true}catch(err){}
+ st.sent=ok;st.step=5;
+ if(ok)track('track','Lead',{content_name:'Опросник',content_category:st.budget,need:body.need.join(', ')});render(true);
+}
+Q.addEventListener('change',sync);
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+name = "quiz-leads"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# Страница опросника лежит в docs/ (её же показывает GitHub Pages) и отдаётся тем же сервером.
+[assets]
+directory = "./docs"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
