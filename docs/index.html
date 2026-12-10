@@ -36,7 +36,8 @@ a{color:inherit}
 .wrap>.card:first-of-type{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;padding:clamp(14px,3vw,28px) 4px clamp(18px,3vw,28px)}
 h1{font:700 clamp(30px,5.6vw,52px)/1.08 var(--head);letter-spacing:-.03em;margin:0 0 16px;text-wrap:balance}
 h1 span{background:linear-gradient(90deg,#a48bff,#3ee0d0);-webkit-background-clip:text;background-clip:text;color:transparent}
-h2{font:600 clamp(20px,3.2vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h1,h2{overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+h2{font:600 clamp(18px,5.6vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
 .lead{font-size:clamp(16px,2.1vw,19px);line-height:1.5;margin:0 0 18px;max-width:600px;color:#c3c8ea}
 .sub{color:var(--mute);font-size:15px;margin:0 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
@@ -84,6 +85,13 @@ input:focus,textarea:focus{border-color:var(--vio);background:#8b6cff14}
 @media(hover:hover){.next:hover,.go:hover{filter:brightness(1.08)}}
 .next:active,.go:active,.back:active{transform:scale(.98)}
 .done{position:relative}
+body.sent .top,body.sent .wrap>.card:not(#quiz),body.sent .foot{display:none}
+body.sent .wrap{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding-top:24px;padding-bottom:24px}
+body.sent #quiz{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;text-align:center;margin:0;max-width:560px;padding:0 8px}
+body.sent .done{width:76px;height:76px;border-radius:24px;margin:0 auto 26px}
+body.sent .done svg{width:36px;height:36px}
+body.sent #quiz h2{font-size:clamp(28px,8vw,46px);line-height:1.1;margin-bottom:14px}
+body.sent #quiz .sub{font-size:clamp(17px,4.6vw,20px);color:#c3c8ea}
 .sys .m{display:inline-block}
 /* Анимации: только у тех, кто не отключил движение в настройках */
 @media(prefers-reduced-motion:no-preference){
@@ -256,7 +264,7 @@ const views=[
  <input id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">`+nav(5,'Отправить заявку'),
 ()=>st.sent
  ?`<div class="done"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg></div>
- <h2>Заявка принята, ${esc(st.name)}!</h2><p class="sub" style="margin:0">В ближайшее время я с вами свяжусь.</p>`
+ <h2>Заявка принята</h2><p class="sub" style="margin:0">В ближайшее время я с вами свяжусь.</p>`
  :`<h2>${esc(st.name)}, заявка не отправилась</h2><p class="sub">Похоже, проблема со связью. Отправьте её одним нажатием — текст уже написан.</p>
  <div class="row2"><a class="go wa" href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text())}">Отправить в WhatsApp</a>
  <button type="button" class="go ghost" id="retry">Попробовать ещё раз</button></div>
@@ -284,7 +292,8 @@ function sysView(){
 
 function render(focus){
  Q.innerHTML=focus||!Q.innerHTML?`<div class="step">${views[st.step]()}</div>`:`<div>${views[st.step]()}</div>`;sysView();save();
- if(focus)Q.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});
+ const done=st.step===5&&st.sent;document.body.classList.toggle('sent',done);
+ if(done)window.scrollTo(0,0);else if(focus)Q.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});
 }
 function sync(){
  const v=id=>{const e=document.getElementById(id);return e?e.value.trim():null};
