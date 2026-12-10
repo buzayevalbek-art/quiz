@@ -7,3 +7,8 @@ compatibility_date = "2026-11-01"
 directory = "./docs"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
+
+# С каких сайтов можно отправлять заявки (через запятую). Секреты BOT_TOKEN и CHAT_ID — не здесь,
+# они задаются командой `npx wrangler secret put`.
+[vars]
+ALLOWED_ORIGINS = "https://buzayevalbek-art.github.io"

@@ -136,7 +136,7 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 const WA_NUMBER='77000000000';           // ваш номер WhatsApp, только цифры
 const TG_LINK='https://t.me/your_username'; // ваш Telegram
 const KEY='quizDraft4';
-const API_URL='';                       // адрес сервера заявок, например https://quiz-leads.имя.workers.dev — пусто: тот же сайт
+const API_URL='https://quiz-leads.buzayevalbek.workers.dev';                       // адрес сервера заявок, например https://quiz-leads.имя.workers.dev — пусто: тот же сайт
 const API=(API_URL||'')+'/api/lead';
 const track=(type,name,data)=>{try{if(window.fbq)window.fbq(type,name,data||{})}catch(e){}};
 const UTM=(()=>{const p=new URLSearchParams(location.search),o={};for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(p.get(k))o[k]=p.get(k);try{if(Object.keys(o).length)sessionStorage.setItem('utm',JSON.stringify(o));return JSON.parse(sessionStorage.getItem('utm'))||o}catch(e){return o}})();
