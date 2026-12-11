@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker.js';
+import { dailyReport, almatyDay, reportText, query } from '../src/stats.js';
+
+// База как в Cloudflare D1, но в памяти (встроенный SQLite из Node).
+const d1 = () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../migrations/0001_events.sql', import.meta.url), 'utf8'));
+  return {
+    db,
+    prepare: (sql) => ({
+      bind: (...a) => ({
+        run: async () => db.prepare(sql).run(...a),
+        all: async () => ({ results: db.prepare(sql).all(...a).map((r) => ({ ...r })) }),
+      }),
+    }),
+  };
+};
+const kv = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) }; };
+const ORIGIN = 'https://buzayevalbek-art.github.io';
+const makeEnv = (o = {}) => ({ BOT_TOKEN: '1:T', CHAT_ID: '-1001', ALLOWED_ORIGINS: ORIGIN, DB: d1(), LEADS: kv(), STATS_KEY: 'pass-123', TG_WEBHOOK_SECRET: 's', ...o });
+const tg = () => { const calls = []; const f = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response('{"ok":true,"result":{}}'); }; f.calls = calls; return f; };
+
+const ev = (env, body, origin = ORIGIN) =>
+  worker.fetch(new Request('https://w.test/api/ev', { method: 'POST', headers: { 'content-type': 'text/plain', origin }, body: JSON.stringify(body) }), env, {}, tg());
+const data = (env, key, qs = '') => worker.fetch(new Request('https://w.test/stats/data' + qs, { headers: { 'x-stats-key': key, 'cf-connecting-ip': '9.9.9.9' } }), env, {}, tg());
+const lead = { need: ['CRM-система'], niche: 'Салон', size: '1–3', budget: 'До 300 тыс. ₸', name: 'Айгерим', phone: '87011234567', city: '', contact: 'WhatsApp', page: 'https://x', utm: { utm_source: 'ig', utm_content: 'poteryal_zayavki_v2' } };
+
+test('events: counted once per visitor per day, only from our site, only known steps', async () => {
+  const env = makeEnv();
+  const a = { sid: 'aaaaaaaa-1', src: 'ig', content: 'vyruchka_rastet_v2' };
+  assert.equal((await ev(env, { ...a, ev: 'visit' })).status, 204);
+  assert.equal((await ev(env, { ...a, ev: 'visit' })).status, 204); // повтор
+  assert.equal((await ev(env, { ...a, ev: 'start' })).status, 204);
+  assert.equal((await ev(env, { ...a, ev: 'visit' }, 'https://evil.test')).status, 403);
+  assert.equal((await ev(env, { ...a, ev: 'hack' })).status, 400);
+  assert.equal((await ev(env, { ...a, ev: 'lead' })).status, 400); // заявки страница сама не добавляет
+  assert.equal((await ev(env, { sid: 'bad id!', ev: 'visit' })).status, 400);
+  const rows = env.DB.db.prepare('SELECT ev FROM ev ORDER BY ev').all().map((r) => r.ev);
+  assert.deepEqual(rows, ['start', 'visit']);
+});
+
+test('lead from the quiz is counted by the server with the ad creative', async () => {
+  const env = makeEnv();
+  const r = await worker.fetch(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ ...lead, sid: 'bbbbbbbb-2' }) }), env, {}, tg());
+  assert.equal(r.status, 200);
+  const row = env.DB.db.prepare('SELECT * FROM ev').get();
+  assert.equal(row.ev, 'lead'); assert.equal(row.sid, 'bbbbbbbb-2'); assert.equal(row.content, 'poteryal_zayavki_v2'); assert.equal(row.src, 'ig');
+  assert.equal(row.day, almatyDay());
+});
+
+test('stats: password required, funnel and conversion by creative', async () => {
+  const env = makeEnv();
+  for (let i = 0; i < 10; i++) await ev(env, { sid: `visitor-${i}0`, ev: 'visit', src: 'ig', content: i < 6 ? 'A' : 'B' });
+  for (let i = 0; i < 5; i++) await ev(env, { sid: `visitor-${i}0`, ev: 'start', src: 'ig', content: 'A' });
+  for (let i = 0; i < 2; i++) await ev(env, { sid: `visitor-${i}0`, ev: 'q5', src: 'ig', content: 'A' });
+  await worker.fetch(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ ...lead, sid: 'visitor-00', utm: { utm_source: 'ig', utm_content: 'A' } }) }), env, {}, tg());
+
+  assert.equal((await data(env, 'wrong')).status, 401);
+  const r = await data(env, 'pass-123');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const d = await r.json();
+  assert.deepEqual(d.funnel, { visit: 10, start: 5, q2: 0, q3: 0, q4: 0, q5: 2, lead: 1 });
+  assert.equal(d.conv, 10);
+  const A = d.byContent.find((x) => x.k === 'A');
+  assert.equal(A.visit, 6); assert.equal(A.lead, 1); assert.equal(A.conv, 16.7);
+  assert.equal(d.byDay.length, 1);
+});
+
+test('stats: password guessing is stopped after 10 wrong tries', async () => {
+  const env = makeEnv();
+  for (let i = 0; i < 10; i++) assert.equal((await data(env, 'guess' + i)).status, 401);
+  assert.equal((await data(env, 'pass-123')).status, 429);
+});
+
+test('stats page itself has no data and is not indexed', async () => {
+  const r = await worker.fetch(new Request('https://w.test/stats'), makeEnv(), {}, tg());
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+  const html = await r.text();
+  assert.match(html, /Статистика/);
+  assert.doesNotMatch(html, /pass-123/);
+});
+
+test('daily report goes to the channel with funnel and creatives', async () => {
+  const env = makeEnv();
+  await ev(env, { sid: 'cccccccc-1', ev: 'visit', content: 'zarabotal_vchera_v2' });
+  await ev(env, { sid: 'cccccccc-1', ev: 'start', content: 'zarabotal_vchera_v2' });
+  const f = tg();
+  assert.equal(await dailyReport(env, f), 'ok');
+  const msg = f.calls[0].body;
+  assert.equal(msg.chat_id, '-1001'); assert.equal(msg.parse_mode, 'HTML');
+  assert.match(msg.text, /Зашли на сайт: <b>1<\/b>/);
+  assert.match(msg.text, /Начали опрос: <b>1<\/b> \(100% от предыдущего\)/);
+  assert.match(msg.text, /zarabotal_vchera_v2: 1 → 0 · 0%/);
+  const empty = makeEnv();
+  assert.equal(await dailyReport(empty, tg()), 'empty'); // в пустой день не спамим
+});
+
+test('report escapes creative names', () => {
+  const d = { funnel: { visit: 1, start: 0, q2: 0, q3: 0, q4: 0, q5: 0, lead: 0 }, conv: 0, byContent: [{ k: '<b>x</b>', visit: 1, lead: 0, conv: 0 }] };
+  assert.match(reportText(d, 't'), /&lt;b&gt;x&lt;\/b&gt;/);
+});

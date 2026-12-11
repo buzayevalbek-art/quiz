@@ -18,3 +18,13 @@ PIXEL_ID = "1118727654018588"
 [[kv_namespaces]]
 binding = "LEADS"
 id = "964f107d333545efb1e0deff6856113f"
+
+# Статистика воронки (переходы → начали опрос → шаги → заявки). Таблица: migrations/0001_events.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "quiz-stats"
+database_id = "6793d065-0811-4996-9622-5f198be42217"
+
+# Ежедневный отчёт в канал в 21:00 по Алматы (16:00 UTC).
+[triggers]
+crons = ["0 16 * * *"]

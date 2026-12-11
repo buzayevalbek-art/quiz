@@ -195,6 +195,11 @@ const FB=(()=>{const id=new URLSearchParams(location.search).get('fbclid');try{i
 const cookie=n=>(document.cookie.match('(?:^|; )'+n+'=([^;]*)')||[])[1]||'';
 const fbIds=()=>({fbp:cookie('_fbp'),fbc:cookie('_fbc')||(FB.fbclid?`fb.1.${FB.t}.${FB.fbclid}`:'')});
 const UTM=(()=>{const p=new URLSearchParams(location.search),o={};for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(p.get(k))o[k]=p.get(k);try{if(Object.keys(o).length)sessionStorage.setItem('utm',JSON.stringify(o));return JSON.parse(sessionStorage.getItem('utm'))||o}catch(e){return o}})();
+// Статистика воронки: случайный номер браузера (без имени и телефона) и шаги, до которых дошёл человек.
+const SID=(()=>{try{let v=localStorage.getItem('qsid');if(!v){v=crypto.randomUUID();localStorage.setItem('qsid',v)}return v}catch(e){return String(Date.now())+String(Math.random()).slice(2,10)}})();
+const sentEv=new Set();
+const stat=ev=>{if(sentEv.has(ev)||navigator.webdriver)return;sentEv.add(ev);try{const b=JSON.stringify({sid:SID,ev,src:UTM.utm_source||'',content:UTM.utm_content||'',campaign:UTM.utm_campaign||''}),u=(API_URL||'')+'/api/ev';if(!(navigator.sendBeacon&&navigator.sendBeacon(u,new Blob([b],{type:'text/plain'}))))fetch(u,{method:'POST',body:b,keepalive:true,mode:'no-cors'}).catch(()=>{})}catch(e){}};
+stat('visit');
 
 const I={
 crm:'<path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -291,6 +296,7 @@ function sysView(){
 }
 
 function render(focus){
+ if(st.step>=1&&st.step<=4){stat('start');stat('q'+(st.step+1))}
  Q.innerHTML=focus||!Q.innerHTML?`<div class="step">${views[st.step]()}</div>`:`<div>${views[st.step]()}</div>`;sysView();save();
  const done=st.step===5&&st.sent;document.body.classList.toggle('sent',done);
  if(done)window.scrollTo(0,0);else if(focus)Q.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});
@@ -316,7 +322,7 @@ function validate(){
 
 Q.addEventListener('click',e=>{
  const o=e.target.closest('.opt');
- if(o){const k=o.dataset.o;if(!st.started){st.started=true;track('trackCustom','QuizStart')}
+ if(o){const k=o.dataset.o;if(!st.started){st.started=true;track('trackCustom','QuizStart')}stat('start');
   if(k==='all'){const on=MAIN.every(m=>st.main.includes(m[0]));st.main=on?[]:MAIN.map(m=>m[0])}
   else{const list=MAIN.some(m=>m[0]===k)?'main':'add';st[list]=st[list].includes(k)?st[list].filter(x=>x!==k):[...st[list],k]}
   render();const b=Q.querySelector(`[data-o="${k}"]`);if(b){b.focus();if(b.getAttribute('aria-pressed')==='true')b.classList.add('pop')}return}
@@ -333,7 +339,7 @@ Q.addEventListener('click',e=>{
 });
 async function submit(btn){
  btn.disabled=true;btn.textContent='Отправляем…';
- const body={need:[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))],niche:st.niche,size:st.size,budget:st.budget,timing:st.timing,auto:st.auto,now:st.now,wish:st.wish,name:st.name,phone:st.phone,city:st.city,contact:st.contact,utm:UTM,page:location.href.slice(0,300),event_id:st.eventId||(st.eventId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2))),...fbIds(),website:document.getElementById('website')?.value||''};
+ const body={need:[...st.main.map(k=>name(MAIN,k)),...st.add.map(k=>name(ADD,k))],niche:st.niche,size:st.size,budget:st.budget,timing:st.timing,auto:st.auto,now:st.now,wish:st.wish,name:st.name,phone:st.phone,city:st.city,contact:st.contact,utm:UTM,sid:SID,page:location.href.slice(0,300),event_id:st.eventId||(st.eventId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2))),...fbIds(),website:document.getElementById('website')?.value||''};
  let ok=false;
  try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
   const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});clearTimeout(t);

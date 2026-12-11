@@ -1,4 +1,5 @@
 import { handleTelegram, setupWebhook, statusKeyboard } from './statuses.js';
+import { handleEvent, handleStats, recordEvent, dailyReport } from './stats.js';
 
 // Сервер опросника: отдаёт страницу из docs/ и принимает заявки на /api/lead,
 // пересылая их в Telegram через вашего бота.
@@ -231,6 +232,8 @@ async function handleLead(request, env, fetchImpl, ctx) {
   const sent = await sendToTelegram(env, lead, fetchImpl);
   // В Facebook отправляем в фоне: заявка не ждёт ответа и не теряется, если Facebook недоступен.
   if (sent) {
+    // Заявку в статистику считает сервер: так она точно совпадает с тем, что пришло в канал.
+    await recordEvent(env, { sid: raw.sid, ev: 'lead', src: lead.utm.utm_source, content: lead.utm.utm_content, campaign: lead.utm.utm_campaign });
     const capi = sendCapi(env, lead, request, fetchImpl, user_data);
     if (ctx && ctx.waitUntil) ctx.waitUntil(capi);
     else await capi;
@@ -238,9 +241,11 @@ async function handleLead(request, env, fetchImpl, ctx) {
   return sent ? json({ ok: true }) : json({ ok: false, error: 'Telegram не принял заявку' }, 502);
 }
 
+const allowedOrigins = (env) => String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+
 export function corsHeaders(request, env) {
   const origin = request.headers.get('origin');
-  const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+  const allowed = allowedOrigins(env);
   if (!origin || !allowed.includes(origin)) return {};
   return { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
 }
@@ -255,8 +260,17 @@ export default {
       for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
       return res;
     }
+    if (url.pathname === '/api/ev') {
+      if (request.method === 'POST') return handleEvent(request, env, allowedOrigins(env));
+      return new Response(null, { status: request.method === 'OPTIONS' ? 204 : 405, headers: corsHeaders(request, env) });
+    }
+    if ((url.pathname === '/stats' || url.pathname === '/stats/data') && request.method === 'GET') return handleStats(request, env);
     if (url.pathname === '/tg/webhook' && request.method === 'POST') return handleTelegram(request, env, fetchImpl);
     if (url.pathname === '/tg/setup' && request.method === 'POST') return setupWebhook(request, env, fetchImpl);
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+  },
+  // Каждый вечер в 21:00 по Алматы — отчёт за день в канал.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dailyReport(env));
   },
 };
