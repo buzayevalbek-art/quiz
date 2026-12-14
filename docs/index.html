@@ -261,15 +261,14 @@ const views=[
 ()=>head(4,'Бюджет и сроки','Чтобы предложить решение, которое подходит по деньгам. Это не окончательная цена — её назовём после демо.')+
  `<div class="label">Какой бюджет готовы выделить</div>${chips('budget',BUDGET,st.budget,false)}
  <div class="label">Когда нужно запустить <small>· по желанию</small></div>${chips('timing',TIMING,st.timing,false)}`+nav(4),
-()=>head(5,'Как с вами связаться?','Оставьте контакты — в ближайшее время я с вами свяжусь.')+
+()=>head(5,'Куда прислать демо?','Оставьте контакты — пришлю демо вашей системы за 24 часа. Бесплатно и ни к чему не обязывает.')+
  `<div class="grid2"><div class="field"><label for="nm">Имя</label><input id="nm" autocomplete="given-name" value="${esc(st.name)}" maxlength="60"></div>
  <div class="field"><label for="ph">Телефон</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00" value="${esc(st.phone)}" maxlength="20"></div></div>
- <div class="field"><label for="ct">Город <small style="font-weight:400;color:var(--mute)">· по желанию</small></label><input id="ct" autocomplete="address-level2" value="${esc(st.city)}" maxlength="40"></div>
  <div class="label">Где удобнее общаться</div>${chips('contact',['WhatsApp','Telegram','Звонок'],st.contact,false)}
- <input id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">`+nav(5,'Отправить заявку'),
+ <input id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">`+nav(5,'Получить демо'),
 ()=>st.sent
  ?`<div class="done"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg></div>
- <h2>Заявка принята</h2><p class="sub" style="margin:0">В ближайшее время я с вами свяжусь.</p>`
+ <h2>Заявка принята</h2><p class="sub" style="margin:0">Пришлю демо вашей системы в течение 24 часов.</p>`
  :`<h2>${esc(st.name)}, заявка не отправилась</h2><p class="sub">Похоже, проблема со связью. Отправьте её одним нажатием — текст уже написан.</p>
  <div class="row2"><a class="go wa" href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text())}">Отправить в WhatsApp</a>
  <button type="button" class="go ghost" id="retry">Попробовать ещё раз</button></div>
@@ -305,7 +304,7 @@ function sync(){
  const v=id=>{const e=document.getElementById(id);return e?e.value.trim():null};
  if(v('niche')!==null)st.niche=v('niche');
  if(v('wish')!==null)st.wish=v('wish');
- if(v('nm')!==null){st.name=v('nm');st.phone=v('ph');st.city=v('ct')}
+ if(v('nm')!==null){st.name=v('nm');st.phone=v('ph');st.city=''}
  save();
 }
 function validate(){
