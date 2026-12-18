@@ -1,7 +1,9 @@
-// Кнопки статусов под заявкой в Telegram-канале.
-//   «Целевой»   → в Facebook уходит событие QualifiedLead
-//   «Нецелевой» → только отметка в канале, в Facebook ничего не уходит
-//   «Сделка»    → бот просит ответить на заявку суммой; после ответа в Facebook уходит Purchase с этой суммой (KZT)
+// Кнопки статусов под заявкой в Telegram-канале. Статус можно менять, кнопки остаются под заявкой.
+//   «Целевой»   → в Facebook уходит QualifiedLead (один раз на заявку)
+//   «Нецелевой» → в Facebook уходит DisqualifiedLead (один раз). Отозвать уже отправленный «Целевой» Facebook не даёт.
+//   «Сделка»    → если «Целевой» ещё не отправлялся — отправляется; бот просит ответить на заявку суммой,
+//                 после ответа в Facebook уходит Purchase с этой суммой (KZT), один раз на заявку.
+// Под заявкой один блок статуса: он перерисовывается при каждом изменении (текущий статус, что ушло в Facebook, история, хэштег).
 // Нажимать могут только администраторы канала. Telegram присылает нажатия на /tg/webhook,
 // проверяем секрет TG_WEBHOOK_SECRET. Один раз подключить: POST /tg/setup с заголовком x-setup-key.
 
@@ -9,15 +11,13 @@ import { postCapi } from './worker.js';
 
 const STATUS = {
   q: { name: 'целевой', label: '✅ Целевой', tag: '#статус_целевой', event: 'QualifiedLead' },
-  n: { name: 'нецелевой', label: '❌ Нецелевой', tag: '#статус_нецелевой' },
+  n: { name: 'нецелевой', label: '❌ Нецелевой', tag: '#статус_нецелевой', event: 'DisqualifiedLead' },
   d: { name: 'сделка', label: '💰 Сделка', tag: '#статус_сделка' },
 };
 
-export const statusKeyboard = (id) => [
-  { text: STATUS.q.label, callback_data: `s:q:${id}` },
-  { text: STATUS.n.label, callback_data: `s:n:${id}` },
-  { text: STATUS.d.label, callback_data: `s:d:${id}` },
-];
+// Текущий статус помечен «•», остальные можно нажать, чтобы поменять.
+export const statusKeyboard = (id, current = '') =>
+  ['q', 'n', 'd'].map((c) => ({ text: (c === current ? '• ' : '') + STATUS[c].label, callback_data: `s:${c}:${id}` }));
 
 const tg = async (env, method, body, fetchImpl) => {
   try {
@@ -35,16 +35,44 @@ const tg = async (env, method, body, fetchImpl) => {
 const almatyTime = (ms = Date.now()) =>
   new Date(ms).toLocaleString('ru-RU', { timeZone: 'Asia/Almaty', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 
-// Оставляем только кнопки-ссылки (WhatsApp): кнопки статусов после выбора убираем.
+// Кнопки-ссылки (WhatsApp) сохраняем как были.
 const linkRows = (markup) => (markup?.inline_keyboard || []).map((row) => row.filter((b) => b.url)).filter((row) => row.length);
+const pretty = (n) => Number(n).toLocaleString('ru-RU').replace(/[\s\u00a0\u202f]/g, ' ');
+const mark = (r) => (r === 'ok' ? '✓' : r === 'off' ? '(Facebook не подключён)' : '✗ не принял');
 
-// Дописать строку в конец сообщения, сохранив его оформление (жирный текст, хэштеги).
-async function appendToMessage(env, msg, extra, fetchImpl) {
-  const text = (msg.text || '') + extra;
-  const body = { chat_id: msg.chat.id, message_id: msg.message_id, text, disable_web_page_preview: true };
-  if (msg.entities) body.entities = msg.entities;
-  const rows = linkRows(msg.reply_markup);
-  if (rows.length) body.reply_markup = { inline_keyboard: rows };
+// Где в тексте заявки заканчивается сама заявка и начинается блок статуса.
+function baseLength(saved, text) {
+  if (Number.isInteger(saved.baseLen)) return saved.baseLen;
+  let cut = text.length;
+  if (saved.status) for (const st of Object.values(STATUS)) { const i = text.lastIndexOf('\n\n' + st.label); if (i >= 0 && i < cut) cut = i; }
+  return cut;
+}
+
+export function statusBlock(saved) {
+  const st = STATUS[saved.status];
+  const lines = ['', '', `${st.label} — ${saved.statusBy || 'админ'}, ${almatyTime(saved.statusAt)}`];
+  const m = saved.meta || {};
+  const fb = [];
+  if (m.q) fb.push(`«Целевой» ${mark(m.q)}`);
+  if (m.n) fb.push(`«Нецелевой» ${mark(m.n)}`);
+  if (m.d) fb.push(`«Сделка» ${mark(m.d)}`);
+  if (fb.length) lines.push('Facebook: ' + fb.join(', '));
+  if (saved.dealSum) lines.push(`Сумма сделки: ${pretty(saved.dealSum)} ₸`);
+  if (saved.status === 'd' && !saved.dealSum) lines.push('↩️ Ответьте на эту заявку суммой сделки, например: 450000');
+  const hist = saved.hist || [];
+  if (hist.length > 1) lines.push('История: ' + hist.map((h) => `${STATUS[h.c].name} ${almatyTime(h.at)}`).join(' → '));
+  lines.push(st.tag);
+  return lines.join('\n');
+}
+
+// Перерисовать блок статуса под заявкой, сохранив оформление самой заявки и кнопку WhatsApp.
+async function renderStatus(env, msg, saved, id, fetchImpl) {
+  const full = msg.text || '';
+  const base = Math.min(baseLength(saved, full), full.length);
+  saved.baseLen = base;
+  const body = { chat_id: msg.chat.id, message_id: msg.message_id, text: full.slice(0, base) + statusBlock(saved), disable_web_page_preview: true };
+  if (msg.entities) body.entities = msg.entities.filter((e) => e.offset + e.length <= base && e.type !== 'hashtag');
+  body.reply_markup = { inline_keyboard: [...linkRows(msg.reply_markup), statusKeyboard(id, saved.status)] };
   return tg(env, 'editMessageText', body, fetchImpl);
 }
 
@@ -58,7 +86,6 @@ const statusEvent = (saved, name, eventId, custom = {}) => ({
   custom_data: { content_name: 'Опросник', content_category: saved.budget || undefined, need: saved.need || undefined, ...custom },
 });
 
-const metaNote = (r) => (r === 'ok' ? 'отправлено в Facebook' : r === 'off' ? 'Facebook не подключён' : 'Facebook не принял — см. логи');
 
 export async function onCallback(env, cq, fetchImpl) {
   const answer = (text) => tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: false }, fetchImpl);
@@ -73,21 +100,29 @@ export async function onCallback(env, cq, fetchImpl) {
   const raw = await env.LEADS.get('lead:' + id);
   if (!raw) return answer('Данные заявки не найдены (хранятся 90 дней)');
   const saved = JSON.parse(raw);
-  if (saved.status) return answer('Статус уже стоит');
+  if (saved.status === code) return answer(code === 'd' && !saved.dealSum ? 'Ответьте на заявку суммой сделки' : 'Уже отмечено: ' + STATUS[code].name);
 
   const who = [cq.from.first_name, cq.from.last_name].filter(Boolean).join(' ') || 'админ';
-  const st = STATUS[code];
-  let note = '';
-  if (code === 'q') note = ' · ' + metaNote(await postCapi(env, statusEvent(saved, st.event, `${id}-q`), fetchImpl));
-  if (code === 'd') note = '\n↩️ Ответьте на эту заявку суммой сделки, например: 450000';
+  const before = saved.status;
+  saved.meta = saved.meta || {};
+  if (before === 'q') saved.meta.q = saved.meta.q || 'ok'; // заявки, отмеченные до этой версии
+  const send = async (c) => { if (!saved.meta[c]) saved.meta[c] = await postCapi(env, statusEvent(saved, STATUS[c].event, `${id}-${c}`), fetchImpl); };
+  if (code === 'q' || code === 'd') await send('q'); // сделка — это тоже целевой клиент
+  if (code === 'n') await send('n');
 
   saved.status = code;
   saved.statusAt = Date.now();
-  await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
-  if (code === 'd') await env.LEADS.put(`deal:${msg.chat.id}:${msg.message_id}`, id, { expirationTtl: 90 * 86400 });
+  saved.statusBy = who;
+  saved.hist = saved.hist || (before ? [{ c: before, at: saved.statusAt }] : []);
+  saved.hist.push({ c: code, at: saved.statusAt });
+  const dealKey = `deal:${msg.chat.id}:${msg.message_id}`;
+  if (code === 'd' && !saved.dealSum) await env.LEADS.put(dealKey, id, { expirationTtl: 90 * 86400 });
+  else await env.LEADS.delete(dealKey);
 
-  await appendToMessage(env, msg, `\n\n${st.label} — ${who}, ${almatyTime()}${note}\n${st.tag}`, fetchImpl);
-  return answer(code === 'd' ? 'Отмечено. Ответьте на заявку суммой' : 'Отмечено: ' + st.name);
+  await renderStatus(env, msg, saved, id, fetchImpl);
+  await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
+  if (code === 'd' && !saved.dealSum) return answer('Отмечено. Ответьте на заявку суммой');
+  return answer((before ? 'Изменено: ' : 'Отмечено: ') + STATUS[code].name);
 }
 
 export const parseSum = (text) => {
@@ -110,12 +145,12 @@ export async function onChannelPost(env, post, fetchImpl) {
   const raw = await env.LEADS.get('lead:' + id);
   if (!raw) return;
   const saved = JSON.parse(raw);
-  const r = await postCapi(env, statusEvent(saved, 'Purchase', `${id}-d`, { value: sum, currency: 'KZT' }), fetchImpl);
+  saved.meta = saved.meta || {};
   saved.dealSum = sum;
-  await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
+  if (!saved.meta.d) saved.meta.d = await postCapi(env, statusEvent(saved, 'Purchase', `${id}-d`, { value: sum, currency: 'KZT' }), fetchImpl);
   await env.LEADS.delete(key);
-  const pretty = sum.toLocaleString('ru-RU').replace(/ /g, ' ');
-  await appendToMessage(env, orig, `\nСумма сделки: ${pretty} ₸ · ${metaNote(r)}`, fetchImpl);
+  await renderStatus(env, orig, saved, id, fetchImpl);
+  await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
   // Убираем ответ с суммой, чтобы в канале остались только заявки. Нужно право бота «Удаление сообщений».
   await tg(env, 'deleteMessage', { chat_id: post.chat.id, message_id: post.message_id }, fetchImpl);
 }

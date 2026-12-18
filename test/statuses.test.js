@@ -57,7 +57,12 @@ test('webhook rejects wrong secret', async () => {
   assert.equal(f.calls.length, 0);
 });
 
-test('«Целевой»: QualifiedLead to Meta, status appended, buttons removed, second press ignored', async () => {
+const KB = (cur) => [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }], ['q', 'n', 'd'].map((c) => ({ text: (c === cur ? '• ' : '') + { q: '✅ Целевой', n: '❌ Нецелевой', d: '💰 Сделка' }[c], callback_data: `s:${c}:${ID}` }))];
+// Сообщение в канале после редактирования ботом — для следующего нажатия.
+const after = (edit) => ({ ...channelMsg, text: edit.text, entities: edit.entities, reply_markup: edit.reply_markup });
+const pressOn = (msg, code) => ({ callback_query: { id: 'cq', from: { id: 5, first_name: 'Альбек' }, data: `s:${code}:${ID}`, message: msg } });
+
+test('«Целевой»: QualifiedLead to Meta, status block, buttons stay with mark, same press ignored', async () => {
   const env = makeEnv(); const f = fake();
   await submit(env, fake());
   assert.equal((await hook(env, f, press('q'))).status, 200);
@@ -68,13 +73,29 @@ test('«Целевой»: QualifiedLead to Meta, status appended, buttons remove
   assert.deepEqual(e.user_data.ph, [h('77011234567')]);
   const edit = f.of('editMessageText')[0].body;
   assert.equal(edit.message_id, 77);
-  assert.match(edit.text, /✅ Целевой — Альбек, .* · отправлено в Facebook\n#статус_целевой$/);
+  assert.match(edit.text, /#заявка\n\n✅ Целевой — Альбек, .*\nFacebook: «Целевой» ✓\n#статус_целевой$/);
   assert.deepEqual(edit.entities, channelMsg.entities);
-  assert.deepEqual(edit.reply_markup.inline_keyboard, [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }]]);
+  assert.deepEqual(edit.reply_markup.inline_keyboard, KB('q'));
   assert.equal(f.of('answerCallbackQuery')[0].body.text, 'Отмечено: целевой');
-  const f2 = fake(); await hook(env, f2, press('n'));
+  const f2 = fake(); await hook(env, f2, pressOn(after(edit), 'q'));
   assert.equal(f2.of('META').length, 0); assert.equal(f2.of('editMessageText').length, 0);
-  assert.equal(f2.of('answerCallbackQuery')[0].body.text, 'Статус уже стоит');
+  assert.equal(f2.of('answerCallbackQuery')[0].body.text, 'Уже отмечено: целевой');
+});
+
+test('status can be changed: целевой → нецелевой → целевой, each Facebook event only once, one status block', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const f1 = fake(); await hook(env, f1, press('q'));
+  const f2 = fake(); await hook(env, f2, pressOn(after(f1.of('editMessageText')[0].body), 'n'));
+  assert.deepEqual(f2.of('META').map((c) => c.body.data[0].event_name), ['DisqualifiedLead']);
+  const e2 = f2.of('editMessageText')[0].body;
+  assert.equal((e2.text.match(/#статус_/g) || []).length, 1);
+  assert.match(e2.text, /❌ Нецелевой — Альбек.*\nFacebook: «Целевой» ✓, «Нецелевой» ✓\nИстория: целевой .* → нецелевой .*\n#статус_нецелевой$/);
+  assert.ok(e2.text.startsWith(channelMsg.text + '\n\n❌'));
+  assert.deepEqual(e2.reply_markup.inline_keyboard, KB('n'));
+  assert.equal(f2.of('answerCallbackQuery')[0].body.text, 'Изменено: нецелевой');
+  const f3 = fake(); await hook(env, f3, pressOn(after(e2), 'q'));
+  assert.equal(f3.of('META').length, 0); // «Целевой» уже уходил — повторно не шлём
+  assert.match(f3.of('editMessageText')[0].body.text, /История: целевой .* → нецелевой .* → целевой .*\n#статус_целевой$/);
 });
 
 test('only channel admins can set a status', async () => {
@@ -85,36 +106,48 @@ test('only channel admins can set a status', async () => {
   assert.match(f.of('answerCallbackQuery')[0].body.text, /администратор/);
 });
 
-test('«Нецелевой»: mark only, nothing to Meta', async () => {
+test('«Нецелевой» first: DisqualifiedLead to Meta', async () => {
   const env = makeEnv(); await submit(env, fake());
   const f = fake(); await hook(env, f, press('n'));
-  assert.equal(f.of('META').length, 0);
-  assert.match(f.of('editMessageText')[0].body.text, /❌ Нецелевой — Альбек.*\n#статус_нецелевой$/);
+  assert.deepEqual(f.of('META').map((c) => c.body.data[0].event_name), ['DisqualifiedLead']);
+  assert.match(f.of('editMessageText')[0].body.text, /❌ Нецелевой — Альбек.*\nFacebook: «Нецелевой» ✓\n#статус_нецелевой$/);
 });
 
-test('«Сделка» + reply with sum → Purchase in KZT, reply removed', async () => {
+test('«Сделка» after «Целевой» + reply with sum → Purchase in KZT once, reply removed', async () => {
   const env = makeEnv(); await submit(env, fake());
-  const f = fake(); await hook(env, f, press('d'));
-  assert.equal(f.of('META').length, 0);
-  assert.match(f.of('editMessageText')[0].body.text, /Ответьте на эту заявку суммой/);
+  const f0 = fake(); await hook(env, f0, press('q'));
+  const f = fake(); await hook(env, f, pressOn(after(f0.of('editMessageText')[0].body), 'd'));
+  assert.equal(f.of('META').length, 0); // «Целевой» уже отправлен
+  const dealMsg = after(f.of('editMessageText')[0].body);
+  assert.match(dealMsg.text, /Ответьте на эту заявку суммой/);
   assert.equal(env.LEADS.m.get('deal:-1001:77'), ID);
 
   const bad = fake();
-  await hook(env, bad, { channel_post: { chat: { id: -1001 }, message_id: 90, text: 'скоро', reply_to_message: channelMsg } });
+  await hook(env, bad, { channel_post: { chat: { id: -1001 }, message_id: 90, text: 'скоро', reply_to_message: dealMsg } });
   assert.equal(bad.of('META').length, 0); assert.match(bad.of('sendMessage')[0].body.text, /Не понял сумму/);
 
   const g = fake();
-  await hook(env, g, { channel_post: { chat: { id: -1001 }, message_id: 91, text: '450 000 тг', reply_to_message: channelMsg } });
+  await hook(env, g, { channel_post: { chat: { id: -1001 }, message_id: 91, text: '450 000 тг', reply_to_message: dealMsg } });
   const e = g.of('META')[0].body.data[0];
   assert.equal(e.event_name, 'Purchase'); assert.equal(e.event_id, `${ID}-d`);
   assert.equal(e.custom_data.value, 450000); assert.equal(e.custom_data.currency, 'KZT');
-  assert.match(g.of('editMessageText')[0].body.text, /Сумма сделки: 450 000 ₸ · отправлено в Facebook$/);
+  const t = g.of('editMessageText')[0].body.text;
+  assert.match(t, /💰 Сделка — Альбек.*\nFacebook: «Целевой» ✓, «Сделка» ✓\nСумма сделки: 450 000 ₸\nИстория: целевой .* → сделка .*\n#статус_сделка$/);
+  assert.doesNotMatch(t, /Ответьте на эту заявку/);
+  assert.deepEqual(g.of('editMessageText')[0].body.reply_markup.inline_keyboard, KB('d'));
   assert.equal(g.of('deleteMessage')[0].body.message_id, 91);
   assert.equal(env.LEADS.m.has('deal:-1001:77'), false);
 
   const again = fake();
-  await hook(env, again, { channel_post: { chat: { id: -1001 }, message_id: 92, text: '1000', reply_to_message: channelMsg } });
+  await hook(env, again, { channel_post: { chat: { id: -1001 }, message_id: 92, text: '1000', reply_to_message: dealMsg } });
   assert.equal(again.calls.length, 0); // повторный ответ по закрытой сделке игнорируется
+});
+
+test('«Сделка» straight away also sends «Целевой»', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const f = fake(); await hook(env, f, press('d'));
+  assert.deepEqual(f.of('META').map((c) => c.body.data[0].event_name), ['QualifiedLead']);
+  assert.equal(f.of('answerCallbackQuery')[0].body.text, 'Отмечено. Ответьте на заявку суммой');
 });
 
 test('other channel posts are ignored', async () => {
