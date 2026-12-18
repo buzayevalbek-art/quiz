@@ -131,12 +131,60 @@ export const parseSum = (text) => {
   return Number(t.replace(',', '.'));
 };
 
+const hex = async (v) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+// Найти заявку по сообщению в канале: по кнопкам под ним, а если их уже нет — по номеру телефона (сравниваем зашифрованный номер).
+async function findLead(env, msg) {
+  for (const row of msg.reply_markup?.inline_keyboard || []) for (const b of row) {
+    const m = /^s:[qnd]:([A-Za-z0-9-]{8,40})$/.exec(b.callback_data || '');
+    if (m) return m[1];
+  }
+  const ph = /Телефон:\s*\+?(\d{10,15})/.exec(msg.text || '');
+  if (!ph || !env.LEADS.list) return '';
+  const want = await hex(ph[1]);
+  let best = '', bestAt = -1, cursor;
+  do {
+    const page = await env.LEADS.list({ prefix: 'lead:', cursor });
+    for (const k of page.keys) {
+      const raw = await env.LEADS.get(k.name);
+      try { const v = JSON.parse(raw); if (v.user_data?.ph?.[0] === want && (v.at || 0) > bestAt) { best = k.name.slice(5); bestAt = v.at || 0; } } catch {}
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return best;
+}
+
+// Ответ «кнопки» на старую заявку возвращает под неё кнопки статусов (у заявок, отмеченных до смены правил, они исчезли).
+async function restoreButtons(env, post, fetchImpl) {
+  const orig = post.reply_to_message;
+  const id = await findLead(env, orig);
+  const raw = id && (await env.LEADS.get('lead:' + id));
+  if (!raw) {
+    await tg(env, 'sendMessage', { chat_id: post.chat.id, reply_to_message_id: post.message_id, text: 'Не нашёл данные этой заявки (они хранятся 90 дней)' }, fetchImpl);
+    return;
+  }
+  const saved = JSON.parse(raw);
+  if (saved.status) {
+    saved.meta = saved.meta || {};
+    if (saved.status === 'q') saved.meta.q = saved.meta.q || 'ok'; // по старым правилам «Целевой» уже уходил в Facebook
+    if (saved.dealSum) saved.meta.d = saved.meta.d || 'ok';
+    await renderStatus(env, orig, saved, id, fetchImpl);
+  } else {
+    await tg(env, 'editMessageReplyMarkup', { chat_id: post.chat.id, message_id: orig.message_id, reply_markup: { inline_keyboard: [...linkRows(orig.reply_markup), statusKeyboard(id)] } }, fetchImpl);
+  }
+  await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
+  await tg(env, 'deleteMessage', { chat_id: post.chat.id, message_id: post.message_id }, fetchImpl);
+}
+
 export async function onChannelPost(env, post, fetchImpl) {
   const orig = post.reply_to_message;
   if (!orig || String(post.chat?.id) !== String(env.CHAT_ID)) return;
   const key = `deal:${post.chat.id}:${orig.message_id}`;
   const id = await env.LEADS.get(key);
-  if (!id) return;
+  if (!id) {
+    if (/^\s*кнопки\s*$/i.test(post.text || '')) await restoreButtons(env, post, fetchImpl);
+    return;
+  }
   const sum = parseSum(post.text);
   if (!sum) {
     await tg(env, 'sendMessage', { chat_id: post.chat.id, reply_to_message_id: post.message_id, text: 'Не понял сумму. Ответьте на заявку только числом, например: 450000' }, fetchImpl);

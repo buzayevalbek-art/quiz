@@ -8,7 +8,8 @@ const h = (v) => createHash('sha256').update(v).digest('hex');
 const ID = 'ev-12345678';
 const kv = () => {
   const m = new Map();
-  return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) };
+  return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k),
+    list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) };
 };
 const makeEnv = (over = {}) => ({ BOT_TOKEN: '1:T', CHAT_ID: '-1001', CAPI_TOKEN: 'EAA', PIXEL_ID: '111', TG_WEBHOOK_SECRET: 'sec', LEADS: kv(), ...over });
 
@@ -194,4 +195,33 @@ test('spam limit: same phone — 2 per day, third looks accepted but is not post
   const r = await submitFrom(env, f, '3.3.3.3', '+7 701 123 45 67');
   assert.equal(r.status, 200); assert.equal((await r.json()).ok, true);
   assert.equal(f.of('sendMessage').length, 2);
+});
+
+test('old lead marked «Целевой» before: reply «кнопки» brings buttons back, then «Сделка» works', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  // Так заявка выглядела по старым правилам: статус дописан, кнопок статусов нет.
+  const saved = JSON.parse(env.LEADS.m.get('lead:' + ID)); saved.status = 'q'; saved.statusAt = Date.now();
+  env.LEADS.m.set('lead:' + ID, JSON.stringify(saved));
+  const oldText = '🆕 Заявка с опросника\n\nИмя: Айгерим\nТелефон: +77011234567\n#заявка';
+  const old = { chat: { id: -1001 }, message_id: 77, text: oldText + '\n\n✅ Целевой — Альбек, 15.12 10:05 · отправлено в Facebook\n#статус_целевой',
+    reply_markup: { inline_keyboard: [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }]] } };
+  const f = fake();
+  await hook(env, f, { channel_post: { chat: { id: -1001 }, message_id: 95, text: 'Кнопки', reply_to_message: old } });
+  const edit = f.of('editMessageText')[0].body;
+  assert.ok(edit.text.startsWith(oldText + '\n\n✅ Целевой'));
+  assert.equal((edit.text.match(/#статус_/g) || []).length, 1);
+  assert.match(edit.text, /Facebook: «Целевой» ✓/);
+  assert.deepEqual(edit.reply_markup.inline_keyboard, KB('q'));
+  assert.equal(f.of('deleteMessage')[0].body.message_id, 95);
+  assert.equal(f.of('META').length, 0);
+  const g = fake(); await hook(env, g, pressOn({ ...old, text: edit.text, reply_markup: edit.reply_markup }, 'd'));
+  assert.equal(g.of('META').length, 0); // «Целевой» уже был отправлен раньше
+  assert.match(g.of('editMessageText')[0].body.text, /Ответьте на эту заявку суммой/);
+});
+
+test('«кнопки» on an unknown message: polite answer, nothing changed', async () => {
+  const env = makeEnv(); const f = fake();
+  await hook(env, f, { channel_post: { chat: { id: -1001 }, message_id: 96, text: 'кнопки', reply_to_message: { chat: { id: -1001 }, message_id: 5, text: 'Привет' } } });
+  assert.equal(f.of('editMessageText').length, 0);
+  assert.match(f.of('sendMessage')[0].body.text, /Не нашёл данные/);
 });
