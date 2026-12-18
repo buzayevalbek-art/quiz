@@ -173,8 +173,20 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 
 <section class="card">
   <div class="eye"><i></i>Демо за 24 часа · бесплатно</div>
-  <h1>Какую систему <span>собрать для вас?</span></h1>
-  <p class="lead">Ответьте на 5 коротких вопросов — пришлю демо под ваш бизнес. Без звонков продажников.</p>
+  <h1 id="h1">Какую систему <span>собрать для вас?</span></h1>
+  <p class="lead" id="lead">Ответьте на 5 коротких вопросов — пришлю демо под ваш бизнес. Без звонков продажников.</p>
+  <script>
+  /* Заголовок под ролик: по метке utm_content из ссылки объявления (подходит и v1, и v2). Без метки — общий заголовок. */
+  (function(){
+   var HERO={
+    vyruchka_rastet:['Видеть выручку <span>каждый день?</span>','Соберу систему, где выручка, расходы и прибыль видны в одном окне. Ответьте на 5 вопросов — пришлю демо за 24 часа.'],
+    zarabotal_vchera:['Сколько вы заработали <span>вчера?</span>','Если ответ «надо посчитать» — соберу систему, где это видно за пару секунд. Ответьте на 5 вопросов — пришлю демо за 24 часа.'],
+    poteryal_zayavki:['Заявки теряются <span>в WhatsApp и Direct?</span>','Соберу их в одну CRM, чтобы ни один клиент не пропал. Ответьте на 5 вопросов — пришлю демо за 24 часа.']
+   };
+   var c='';try{c=new URLSearchParams(location.search).get('utm_content')||(JSON.parse(sessionStorage.getItem('utm'))||{}).utm_content||''}catch(e){}
+   for(var k in HERO)if(c.indexOf(k)===0){document.getElementById('h1').innerHTML=HERO[k][0];document.getElementById('lead').textContent=HERO[k][1];break}
+  })();
+  </script>
 </section>
 
 <section class="card" id="quiz" aria-live="polite"></section>
