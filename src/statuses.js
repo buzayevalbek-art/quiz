@@ -73,7 +73,9 @@ async function renderStatus(env, msg, saved, id, fetchImpl) {
   const body = { chat_id: msg.chat.id, message_id: msg.message_id, text: full.slice(0, base) + statusBlock(saved), disable_web_page_preview: true };
   if (msg.entities) body.entities = msg.entities.filter((e) => e.offset + e.length <= base && e.type !== 'hashtag');
   body.reply_markup = { inline_keyboard: [...linkRows(msg.reply_markup), statusKeyboard(id, saved.status)] };
-  return tg(env, 'editMessageText', body, fetchImpl);
+  const r = await tg(env, 'editMessageText', body, fetchImpl);
+  if (!r.ok) console.log('edit failed:', r.description);
+  return r;
 }
 
 const statusEvent = (saved, name, eventId, custom = {}) => ({
@@ -159,6 +161,7 @@ async function restoreButtons(env, post, fetchImpl) {
   const orig = post.reply_to_message;
   const id = await findLead(env, orig);
   const raw = id && (await env.LEADS.get('lead:' + id));
+  console.log('restore buttons:', raw ? 'lead found' : 'lead not found', 'phone line:', /Телефон:/.test(orig.text || ''));
   if (!raw) {
     await tg(env, 'sendMessage', { chat_id: post.chat.id, reply_to_message_id: post.message_id, text: 'Не нашёл данные этой заявки (они хранятся 90 дней)' }, fetchImpl);
     return;
@@ -182,6 +185,7 @@ export async function onChannelPost(env, post, fetchImpl) {
   const key = `deal:${post.chat.id}:${orig.message_id}`;
   const id = await env.LEADS.get(key);
   if (!id) {
+    console.log('channel reply, text length', (post.text || '').length, 'is «кнопки»:', /^\s*кнопки\s*$/i.test(post.text || ''));
     if (/^\s*кнопки\s*$/i.test(post.text || '')) await restoreButtons(env, post, fetchImpl);
     return;
   }
