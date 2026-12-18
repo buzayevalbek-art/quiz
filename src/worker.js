@@ -1,5 +1,5 @@
 import { handleTelegram, setupWebhook, statusKeyboard } from './statuses.js';
-import { handleEvent, handleStats, recordEvent, dailyReport } from './stats.js';
+import { handleEvent, handleStats, recordEvent, dailyReport, geoCity } from './stats.js';
 
 // Сервер опросника: отдаёт страницу из docs/ и принимает заявки на /api/lead,
 // пересылая их в Telegram через вашего бота.
@@ -82,6 +82,7 @@ export function formatLead(l) {
     row('Имя', l.name) +
     row('Телефон', '+' + l.digits) +
     row('Город', l.city) +
+    row('Город по интернету', l.geo && l.geo + ' (примерно)') +
     row('Связь', l.contact) +
     '\n' +
     row('Нужно', l.need.join(', ')) +
@@ -219,6 +220,7 @@ async function handleLead(request, env, fetchImpl, ctx) {
   if (raw.website) return json({ ok: true });
   const { lead, error } = parseLead(raw);
   if (error) return json({ ok: false, error }, 422);
+  lead.geo = geoCity(request);
   const limit = await checkLimits(env, request, lead);
   if (limit === 'ip') return json({ ok: false, error: 'Слишком много заявок. Напишите нам в WhatsApp' }, 429);
   if (limit === 'phone') return json({ ok: true }); // повтор с того же номера: человеку «принята», в канал не дублируем
@@ -233,7 +235,7 @@ async function handleLead(request, env, fetchImpl, ctx) {
   // В Facebook отправляем в фоне: заявка не ждёт ответа и не теряется, если Facebook недоступен.
   if (sent) {
     // Заявку в статистику считает сервер: так она точно совпадает с тем, что пришло в канал.
-    await recordEvent(env, { sid: raw.sid, ev: 'lead', src: lead.utm.utm_source, content: lead.utm.utm_content, campaign: lead.utm.utm_campaign });
+    await recordEvent(env, { sid: raw.sid, ev: 'lead', src: lead.utm.utm_source, content: lead.utm.utm_content, campaign: lead.utm.utm_campaign, city: lead.geo });
     const capi = sendCapi(env, lead, request, fetchImpl, user_data);
     if (ctx && ctx.waitUntil) ctx.waitUntil(capi);
     else await capi;

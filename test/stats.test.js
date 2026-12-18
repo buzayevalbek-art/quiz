@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/worker.js';
-import { dailyReport, almatyDay, reportText, query } from '../src/stats.js';
+import { dailyReport, almatyDay, reportText, query, geoCity } from '../src/stats.js';
 
 // База как в Cloudflare D1, но в памяти (встроенный SQLite из Node).
 const d1 = () => {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../migrations/0001_events.sql', import.meta.url), 'utf8'));
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
   return {
     db,
     prepare: (sql) => ({
@@ -104,4 +105,29 @@ test('daily report goes to the channel with funnel and creatives', async () => {
 test('report escapes creative names', () => {
   const d = { funnel: { visit: 1, start: 0, q2: 0, q3: 0, q4: 0, q5: 0, lead: 0 }, conv: 0, byContent: [{ k: '<b>x</b>', visit: 1, lead: 0, conv: 0 }] };
   assert.match(reportText(d, 't'), /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
+// Запрос с «городом» от Cloudflare (в настоящем сервере это request.cf).
+const withCf = (req, cf) => { Object.defineProperty(req, 'cf', { value: cf }); return req; };
+
+test('city: translated to Russian, foreign country marked, empty when unknown', () => {
+  assert.equal(geoCity({ cf: { city: 'Aktobe', country: 'KZ' } }), 'Актобе');
+  assert.equal(geoCity({ cf: { city: 'Novosibirsk', country: 'RU' } }), 'Novosibirsk (RU)');
+  assert.equal(geoCity({ cf: { region: 'Mangystau', country: 'KZ' } }), 'Mangystau');
+  assert.equal(geoCity({}), '');
+});
+
+test('city: stored with steps and lead, shown in lead message and stats', async () => {
+  const env = makeEnv();
+  const f = tg();
+  const evReq = (sid, ev, city) => withCf(new Request('https://w.test/api/ev', { method: 'POST', headers: { origin: ORIGIN }, body: JSON.stringify({ sid, ev, content: 'A' }) }), { city, country: 'KZ' });
+  await worker.fetch(evReq('dddddddd-1', 'visit', 'Shymkent'), env, {}, f);
+  await worker.fetch(evReq('dddddddd-2', 'visit', 'Almaty'), env, {}, f);
+  const leadReq = withCf(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ ...lead, sid: 'dddddddd-1' }) }), { city: 'Shymkent', country: 'KZ' });
+  assert.equal((await worker.fetch(leadReq, env, {}, f)).status, 200);
+  const msg = f.calls.find((c) => c.url.includes('sendMessage')).body.text;
+  assert.match(msg, /Город по интернету:<\/b> Шымкент \(примерно\)/);
+  const d = await (await data(env, 'pass-123')).json();
+  assert.deepEqual(d.byCity.map((r) => [r.k, r.visit, r.lead]), [['Шымкент', 1, 1], ['Алматы', 1, 0]]);
+  assert.match(reportText(d, 't'), /Заявки по городам<\/b> \(примерно\): Шымкент — 1/);
 });

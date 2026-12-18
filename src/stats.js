@@ -1,7 +1,7 @@
 // Статистика воронки опросника.
 //   Сайт шлёт события на /api/ev: visit (зашёл), start (начал опрос), q2..q5 (дошёл до шага), lead (заявка — пишет сервер).
 //   Одна строка в базе = один посетитель (случайный номер браузера) сделал шаг в этот день; повторы не считаются.
-//   Имён, телефонов и IP-адресов здесь нет.
+//   Имён, телефонов и IP-адресов здесь нет. Город — примерный, по интернет-подключению (его определяет Cloudflare).
 //   /stats — закрытая страница со статистикой (пароль STATS_KEY), каждый вечер в 21:00 по Алматы — отчёт в канал.
 
 import { STATS_PAGE } from './stats-page.js';
@@ -21,11 +21,29 @@ const SID = /^[A-Za-z0-9-]{8,40}$/;
 export const almatyDay = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Almaty' });
 const clean = (v, n = 100) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 
-export async function recordEvent(env, { sid, ev, src, content, campaign }, now = Date.now()) {
+// Город по интернет-подключению. С мобильного интернета это бывает город оператора (часто Алматы или Астана), а не человека.
+const RU = {
+  Almaty: 'Алматы', Astana: 'Астана', 'Nur-Sultan': 'Астана', Shymkent: 'Шымкент', Aktobe: 'Актобе', Karaganda: 'Караганда', Qaraghandy: 'Караганда',
+  Taraz: 'Тараз', Pavlodar: 'Павлодар', 'Ust-Kamenogorsk': 'Усть-Каменогорск', Oskemen: 'Усть-Каменогорск', Semey: 'Семей', Atyrau: 'Атырау',
+  Kostanay: 'Костанай', Qostanay: 'Костанай', Kyzylorda: 'Кызылорда', Oral: 'Уральск', Uralsk: 'Уральск', Petropavl: 'Петропавловск',
+  Petropavlovsk: 'Петропавловск', Aktau: 'Актау', Temirtau: 'Темиртау', Turkestan: 'Туркестан', Kokshetau: 'Кокшетау', Taldykorgan: 'Талдыкорган',
+  Ekibastuz: 'Экибастуз', Zhezkazgan: 'Жезказган', Rudnyy: 'Рудный', Zhanaozen: 'Жанаозен', Balkhash: 'Балхаш', Kaskelen: 'Каскелен',
+  Konaev: 'Конаев', Kapchagay: 'Конаев', Satpayev: 'Сатпаев', Kulsary: 'Кульсары', Aksay: 'Аксай', Stepnogorsk: 'Степногорск',
+  Moscow: 'Москва', 'Saint Petersburg': 'Санкт-Петербург', Tashkent: 'Ташкент', Bishkek: 'Бишкек',
+};
+export function geoCity(request) {
+  const cf = (request && request.cf) || {};
+  const place = clean(cf.city || cf.region || '', 40);
+  if (!place) return '';
+  const name = RU[place] || place;
+  return cf.country && cf.country !== 'KZ' ? `${name} (${clean(cf.country, 2)})` : name;
+}
+
+export async function recordEvent(env, { sid, ev, src, content, campaign, city }, now = Date.now()) {
   if (!env.DB || !SID.test(String(sid || '')) || !EVENTS.includes(ev)) return false;
   try {
-    await env.DB.prepare('INSERT OR IGNORE INTO ev (day, sid, ev, src, content, campaign) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(almatyDay(now), sid, ev, clean(src, 40), clean(content), clean(campaign))
+    await env.DB.prepare('INSERT OR IGNORE INTO ev (day, sid, ev, src, content, campaign, city) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(almatyDay(now), sid, ev, clean(src, 40), clean(content), clean(campaign), clean(city, 50))
       .run();
     return true;
   } catch (e) {
@@ -47,7 +65,7 @@ export async function handleEvent(request, env, allowed) {
     return new Response(null, { status: 400 });
   }
   if (!raw || typeof raw !== 'object' || raw.ev === 'lead') return new Response(null, { status: 400 }); // заявку считает только сервер
-  const ok = await recordEvent(env, raw);
+  const ok = await recordEvent(env, { ...raw, city: geoCity(request) });
   return new Response(null, { status: ok ? 204 : 400, headers: { 'access-control-allow-origin': origin, vary: 'origin' } });
 }
 
@@ -55,11 +73,12 @@ const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
 export async function query(env, from, to) {
   const q = (sql) => env.DB.prepare(sql).bind(from, to).all().then((r) => r.results || []);
-  const [funnel, byContent, bySrc, byDay] = await Promise.all([
+  const [funnel, byContent, bySrc, byDay, byCity] = await Promise.all([
     q('SELECT ev, COUNT(DISTINCT sid) AS n FROM ev WHERE day BETWEEN ? AND ? GROUP BY ev'),
     q('SELECT content AS k, ev, COUNT(DISTINCT sid) AS n FROM ev WHERE day BETWEEN ? AND ? GROUP BY content, ev'),
     q('SELECT src AS k, ev, COUNT(DISTINCT sid) AS n FROM ev WHERE day BETWEEN ? AND ? GROUP BY src, ev'),
     q('SELECT day AS k, ev, COUNT(DISTINCT sid) AS n FROM ev WHERE day BETWEEN ? AND ? GROUP BY day, ev'),
+    q('SELECT city AS k, ev, COUNT(DISTINCT sid) AS n FROM ev WHERE day BETWEEN ? AND ? GROUP BY city, ev'),
   ]);
   const f = Object.fromEntries(EVENTS.map((e) => [e, 0]));
   for (const r of funnel) f[r.ev] = r.n;
@@ -79,6 +98,7 @@ export async function query(env, from, to) {
     byContent: pivot(byContent).sort((a, b) => b.visit - a.visit),
     bySrc: pivot(bySrc).sort((a, b) => b.visit - a.visit),
     byDay: pivot(byDay).sort((a, b) => (a.k < b.k ? -1 : 1)),
+    byCity: pivot(byCity).sort((a, b) => b.lead - a.lead || b.visit - a.visit),
   };
 }
 
@@ -132,6 +152,8 @@ export function reportText(d, title) {
     lines.push('', '<b>По роликам</b> (зашли → заявки):');
     for (const r of top) lines.push(`${esc(r.k)}: ${r.visit} → ${r.lead} · ${r.conv}%`);
   }
+  const cities = (d.byCity || []).filter((r) => r.lead).map((r) => `${esc(r.k || 'не определён')} — ${r.lead}`);
+  if (cities.length) lines.push('', `<b>Заявки по городам</b> (примерно): ${cities.join(', ')}`);
   return lines.join('\n');
 }
 

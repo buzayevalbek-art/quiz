@@ -110,6 +110,12 @@ tr:hover td{background:#ffffff06}
     </section>
 
     <section class="card">
+      <h2>По городам</h2>
+      <div class="scroll"><table id="t-city"></table></div>
+      <p class="note">Город — примерный, по интернет-подключению. С мобильного интернета вместо города человека иногда виден город оператора, чаще всего Алматы или Астана.</p>
+    </section>
+
+    <section class="card">
       <h2>По площадкам</h2>
       <div class="scroll"><table id="t-src"></table></div>
     </section>
@@ -167,6 +173,7 @@ function draw(d){
  $('funnel').innerHTML=html;
  table('t-content',d.byContent,'Ролик',function(k){return k||'без метки'});
  table('t-src',d.bySrc,'Площадка',function(k){return SRC[k]||k||'без метки'});
+ table('t-city',d.byCity||[],'Город',function(k){return k||'не определён'});
  table('t-day',d.byDay.slice().reverse(),'День',ru);
 }
 
