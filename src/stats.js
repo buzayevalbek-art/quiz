@@ -129,7 +129,60 @@ export async function handleStats(request, env) {
   const today = almatyDay();
   const from = DAY.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : today;
   const to = DAY.test(url.searchParams.get('to') || '') ? url.searchParams.get('to') : today;
+  if (url.pathname === '/stats/leads') {
+    const rows = await leadRows(env, from, to);
+    if (url.searchParams.get('format') !== 'csv') return send({ from, to, leads: rows });
+    const cell = (v) => { const t = String(v ?? ''); return /[",;\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const csv = '\ufeff' + [LEAD_COLS.join(','), ...rows.map((r) => LEAD_COLS.map((c) => cell(r[c])).join(','))].join('\n');
+    return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="leads-${from}-${to}.csv"`, ...secure } });
+  }
   return send(await query(env, from, to));
+}
+
+// Выгрузка заявок для аналитики рекламы: без имён и телефонов (их на сервере и нет — только хэши).
+const LEAD_COLS = ['time', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'budget', 'need', 'city', 'status', 'deal_sum', 'status_time', 'sid'];
+const STATUS_NAME = { q: 'целевой', n: 'нецелевой', d: 'сделка' };
+const almatyTimeFull = (ms) => (ms ? new Date(ms + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '');
+
+// Старые заявки хранили только ссылку (обрезанную до 300 символов) — достаём метки из неё, сколько сохранилось.
+function utmOf(saved) {
+  if (saved.utm && Object.keys(saved.utm).length) return saved.utm;
+  const out = {};
+  try {
+    const q = (saved.page || '').split('?')[1] || '';
+    for (const part of q.split('&')) {
+      const [k, v = ''] = part.split('=');
+      if (!/^utm_/.test(k)) continue;
+      let t = v.replace(/\+/g, ' ');
+      for (;;) { try { out[k] = decodeURIComponent(t); break; } catch { t = t.replace(/%[0-9A-Fa-f]{0,2}$/, ''); if (!/%/.test(t)) { out[k] = t; break; } } } // обрезанная метка — сколько уцелело
+    }
+  } catch {}
+  return out;
+}
+
+export async function leadRows(env, from, to) {
+  if (!env.LEADS?.list) return [];
+  const rows = [];
+  let cursor;
+  do {
+    const page = await env.LEADS.list({ prefix: 'lead:', cursor });
+    for (const k of page.keys) {
+      let s;
+      try { s = JSON.parse(await env.LEADS.get(k.name)); } catch { continue; }
+      if (!s?.at) continue;
+      const time = almatyTimeFull(s.at);
+      const day = time.slice(0, 10);
+      if (day < from || day > to) continue;
+      const u = utmOf(s);
+      rows.push({
+        at: s.at, time, utm_source: u.utm_source || '', utm_medium: u.utm_medium || '', utm_campaign: u.utm_campaign || '',
+        utm_content: u.utm_content || '', utm_term: u.utm_term || '', budget: s.budget || '', need: s.need || '',
+        city: s.geo || '', status: STATUS_NAME[s.status] || '', deal_sum: s.dealSum || '', status_time: almatyTimeFull(s.statusAt), sid: s.sid || '',
+      });
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return rows.sort((a, b) => a.at - b.at).map(({ at, ...r }) => r);
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

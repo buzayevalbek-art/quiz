@@ -20,7 +20,7 @@ const d1 = () => {
     }),
   };
 };
-const kv = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) }; };
+const kv = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k), list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) }; };
 const ORIGIN = 'https://buzayevalbek-art.github.io';
 const makeEnv = (o = {}) => ({ BOT_TOKEN: '1:T', CHAT_ID: '-1001', ALLOWED_ORIGINS: ORIGIN, DB: d1(), LEADS: kv(), STATS_KEY: 'pass-123', TG_WEBHOOK_SECRET: 's', ...o });
 const tg = () => { const calls = []; const f = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response('{"ok":true,"result":{}}'); }; f.calls = calls; return f; };
@@ -130,4 +130,32 @@ test('city: stored with steps and lead, shown in lead message and stats', async 
   const d = await (await data(env, 'pass-123')).json();
   assert.deepEqual(d.byCity.map((r) => [r.k, r.visit, r.lead]), [['Шымкент', 1, 1], ['Алматы', 1, 0]]);
   assert.match(reportText(d, 't'), /Заявки по городам<\/b> \(примерно\): Шымкент — 1/);
+});
+
+const leadsReq = (env, key, qs = '') => worker.fetch(new Request('https://w.test/stats/leads' + qs, { headers: { 'x-stats-key': key, 'cf-connecting-ip': '9.9.9.9' } }), env, {}, tg());
+
+test('leads export: password required, full UTM, status and sum, no name or phone; CSV too', async () => {
+  const env = makeEnv();
+  const longTerm = '30-50//KZ вся страна//Бизнес//Stories+Reels//' + 'x'.repeat(40);
+  const body = { ...lead, event_id: 'ev-aaaaaaaa', sid: 'cccccccc-3', utm: { utm_source: 'ig', utm_medium: 'paid', utm_campaign: 'CRM//Казахстан широкая//Сайт//20$//19.12', utm_content: 'zarabotal_vchera_v2', utm_term: longTerm } };
+  await worker.fetch(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(body) }), env, {}, tg());
+  const k = 'lead:ev-aaaaaaaa'; const s = JSON.parse(env.LEADS.m.get(k)); s.status = 'd'; s.dealSum = 400000; s.statusAt = Date.now(); env.LEADS.m.set(k, JSON.stringify(s));
+  // старая заявка: только обрезанная ссылка
+  env.LEADS.m.set('lead:old-12345678', JSON.stringify({ page: 'https://q/?utm_source=ig&utm_campaign=CRM%2F%2F15.12&utm_term=30-50%2F%2FKZ+%D0%B2%D1', budget: 'До 300 тыс. ₸', need: 'CRM-система', status: 'q', at: Date.now() - 1000 }));
+  assert.equal((await leadsReq(env, 'wrong')).status, 401);
+  const r = await (await leadsReq(env, 'pass-123')).json();
+  assert.equal(r.leads.length, 2);
+  const [old, cur] = r.leads;
+  assert.equal(old.utm_campaign, 'CRM//15.12'); assert.equal(old.utm_term, '30-50//KZ в'); assert.equal(old.status, 'целевой'); assert.equal(old.utm_content, '');
+  assert.equal(cur.utm_content, 'zarabotal_vchera_v2'); assert.equal(cur.utm_term, longTerm.slice(0, 100));
+  assert.equal(cur.status, 'сделка'); assert.equal(cur.deal_sum, 400000); assert.equal(cur.sid, 'cccccccc-3'); assert.equal(cur.budget, 'До 300 тыс. ₸');
+  const all = JSON.stringify(r);
+  assert.doesNotMatch(all, /Айгерим|7011234567|Салон/);
+  const csv = await leadsReq(env, 'pass-123', '?format=csv');
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const bytes = new Uint8Array(await csv.clone().arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]); // чтобы Excel открыл кириллицу
+  const text = await csv.text();
+  assert.match(text, /^time,utm_source,/); assert.match(text, /zarabotal_vchera_v2/);
+  assert.equal((await (await leadsReq(env, 'pass-123', '?from=2000-01-01&to=2000-01-02')).json()).leads.length, 0);
 });

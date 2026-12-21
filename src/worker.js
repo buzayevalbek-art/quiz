@@ -228,7 +228,8 @@ async function handleLead(request, env, fetchImpl, ctx) {
   const user_data = await buildUserData(lead, request);
   // Для кнопок статусов: храним только зашифрованные данные для Facebook, открытых имени и телефона тут нет.
   if (env.LEADS) {
-    const saved = { user_data, page: lead.page, budget: lead.budget, need: lead.need.join(', '), at: Date.now() };
+    const sid = /^[A-Za-z0-9-]{8,40}$/.test(String(raw.sid || '')) ? String(raw.sid) : '';
+    const saved = { user_data, page: lead.page, utm: lead.utm, sid, geo: lead.geo || '', budget: lead.budget, need: lead.need.join(', '), at: Date.now() };
     try { await env.LEADS.put('lead:' + lead.eventId, JSON.stringify(saved), { expirationTtl: 90 * 86400 }); } catch (e) { console.log('KV error', String(e)); }
   }
   const sent = await sendToTelegram(env, lead, fetchImpl);
@@ -266,7 +267,7 @@ export default {
       if (request.method === 'POST') return handleEvent(request, env, allowedOrigins(env));
       return new Response(null, { status: request.method === 'OPTIONS' ? 204 : 405, headers: corsHeaders(request, env) });
     }
-    if ((url.pathname === '/stats' || url.pathname === '/stats/data') && request.method === 'GET') return handleStats(request, env);
+    if ((url.pathname === '/stats' || url.pathname === '/stats/data' || url.pathname === '/stats/leads') && request.method === 'GET') return handleStats(request, env);
     if (url.pathname === '/tg/webhook' && request.method === 'POST') return handleTelegram(request, env, fetchImpl);
     if (url.pathname === '/tg/setup' && request.method === 'POST') return setupWebhook(request, env, fetchImpl);
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
