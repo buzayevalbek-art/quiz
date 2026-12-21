@@ -1,8 +1,11 @@
 // Кнопки статусов под заявкой в Telegram-канале. Статус можно менять, кнопки остаются под заявкой.
-//   «Целевой»   → в Facebook уходит QualifiedLead (один раз на заявку)
-//   «Нецелевой» → в Facebook уходит DisqualifiedLead (один раз). Отозвать уже отправленный «Целевой» Facebook не даёт.
-//   «Сделка»    → если «Целевой» ещё не отправлялся — отправляется; бот просит ответить на заявку суммой,
-//                 после ответа в Facebook уходит Purchase с этой суммой (KZT), один раз на заявку.
+//   «Созвон»      → согласился на созвон / созвонились: в Facebook уходит Schedule (один раз, только если заявке ≤ 7 дней)
+//   «Не ответил»  → 3 касания за 3 дня без ответа: только отметка, в Facebook ничего не уходит
+//   «Целевой»     → в Facebook уходит QualifiedLead (один раз на заявку)
+//   «Нецелевой»   → ответил, но не подходит / фейк: только отметка, в Facebook ничего не уходит
+//   «Сделка»      → если «Целевой» ещё не отправлялся — отправляется; бот просит ответить на заявку суммой,
+//                   после ответа в Facebook уходит Purchase с этой суммой (KZT), один раз на заявку.
+// Отозвать уже отправленное событие Facebook не даёт. Время события — момент нажатия.
 // Под заявкой один блок статуса: он перерисовывается при каждом изменении (текущий статус, что ушло в Facebook, история, хэштег).
 // Нажимать могут только администраторы канала. Telegram присылает нажатия на /tg/webhook,
 // проверяем секрет TG_WEBHOOK_SECRET. Один раз подключить: POST /tg/setup с заголовком x-setup-key.
@@ -11,13 +14,16 @@ import { postCapi } from './worker.js';
 
 const STATUS = {
   q: { name: 'целевой', label: '✅ Целевой', tag: '#статус_целевой', event: 'QualifiedLead' },
-  n: { name: 'нецелевой', label: '❌ Нецелевой', tag: '#статус_нецелевой', event: 'DisqualifiedLead' },
+  n: { name: 'нецелевой', label: '❌ Нецелевой', tag: '#статус_нецелевой' },
+  c: { name: 'созвон', label: '📞 Созвон', tag: '#статус_созвон', event: 'Schedule', maxAgeDays: 7 },
+  x: { name: 'не ответил', label: '🔇 Не ответил', tag: '#статус_не_ответил' },
   d: { name: 'сделка', label: '💰 Сделка', tag: '#статус_сделка' },
 };
 
 // Текущий статус помечен «•», остальные можно нажать, чтобы поменять.
+// Два ряда: сначала «на связи / пропал», потом прежние три. Возвращает ряды кнопок.
 export const statusKeyboard = (id, current = '') =>
-  ['q', 'n', 'd'].map((c) => ({ text: (c === current ? '• ' : '') + STATUS[c].label, callback_data: `s:${c}:${id}` }));
+  [['c', 'x'], ['q', 'n', 'd']].map((row) => row.map((c) => ({ text: (c === current ? '• ' : '') + STATUS[c].label, callback_data: `s:${c}:${id}` })));
 
 const tg = async (env, method, body, fetchImpl) => {
   try {
@@ -38,7 +44,7 @@ const almatyTime = (ms = Date.now()) =>
 // Кнопки-ссылки (WhatsApp) сохраняем как были.
 const linkRows = (markup) => (markup?.inline_keyboard || []).map((row) => row.filter((b) => b.url)).filter((row) => row.length);
 const pretty = (n) => Number(n).toLocaleString('ru-RU').replace(/[\s\u00a0\u202f]/g, ' ');
-const mark = (r) => (r === 'ok' ? '✓' : r === 'off' ? '(Facebook не подключён)' : '✗ не принял');
+const mark = (r) => (r === 'ok' ? '✓' : r === 'off' ? '(Facebook не подключён)' : r === 'old' ? '— не отправлено, заявке больше 7 дней' : '✗ не принял');
 
 // Где в тексте заявки заканчивается сама заявка и начинается блок статуса.
 function baseLength(saved, text) {
@@ -54,7 +60,8 @@ export function statusBlock(saved) {
   const m = saved.meta || {};
   const fb = [];
   if (m.q) fb.push(`«Целевой» ${mark(m.q)}`);
-  if (m.n) fb.push(`«Нецелевой» ${mark(m.n)}`);
+  if (m.c) fb.push(`«Созвон» ${mark(m.c)}`);
+  if (m.n) fb.push(`«Нецелевой» ${mark(m.n)}`); // заявки, отмеченные до 22.12
   if (m.d) fb.push(`«Сделка» ${mark(m.d)}`);
   if (fb.length) lines.push('Facebook: ' + fb.join(', '));
   if (saved.dealSum) lines.push(`Сумма сделки: ${pretty(saved.dealSum)} ₸`);
@@ -72,7 +79,7 @@ async function renderStatus(env, msg, saved, id, fetchImpl) {
   saved.baseLen = base;
   const body = { chat_id: msg.chat.id, message_id: msg.message_id, text: full.slice(0, base) + statusBlock(saved), disable_web_page_preview: true };
   if (msg.entities) body.entities = msg.entities.filter((e) => e.offset + e.length <= base && e.type !== 'hashtag');
-  body.reply_markup = { inline_keyboard: [...linkRows(msg.reply_markup), statusKeyboard(id, saved.status)] };
+  body.reply_markup = { inline_keyboard: [...linkRows(msg.reply_markup), ...statusKeyboard(id, saved.status)] };
   const r = await tg(env, 'editMessageText', body, fetchImpl);
   if (!r.ok) console.log('edit failed:', r.description);
   return r;
@@ -91,7 +98,7 @@ const statusEvent = (saved, name, eventId, custom = {}) => ({
 
 export async function onCallback(env, cq, fetchImpl) {
   const answer = (text) => tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: false }, fetchImpl);
-  const m = /^s:([qnd]):([A-Za-z0-9-]{8,40})$/.exec(cq.data || '');
+  const m = /^s:([qndcx]):([A-Za-z0-9-]{8,40})$/.exec(cq.data || '');
   const msg = cq.message;
   if (!m || !msg || String(msg.chat?.id) !== String(env.CHAT_ID)) return answer('Неизвестная кнопка');
   const [, code, id] = m;
@@ -108,9 +115,14 @@ export async function onCallback(env, cq, fetchImpl) {
   const before = saved.status;
   saved.meta = saved.meta || {};
   if (before === 'q') saved.meta.q = saved.meta.q || 'ok'; // заявки, отмеченные до этой версии
-  const send = async (c) => { if (!saved.meta[c]) saved.meta[c] = await postCapi(env, statusEvent(saved, STATUS[c].event, `${id}-${c}`), fetchImpl); };
+  const send = async (c) => {
+    if (saved.meta[c]) return;
+    const max = STATUS[c].maxAgeDays;
+    if (max && Date.now() - (saved.at || 0) > max * 86400e3) { saved.meta[c] = 'old'; return; } // Meta уже не привяжет к рекламе
+    saved.meta[c] = await postCapi(env, statusEvent(saved, STATUS[c].event, `${id}-${c}`), fetchImpl);
+  };
   if (code === 'q' || code === 'd') await send('q'); // сделка — это тоже целевой клиент
-  if (code === 'n') await send('n');
+  if (code === 'c') await send('c');
 
   saved.status = code;
   saved.statusAt = Date.now();
@@ -138,7 +150,7 @@ const hex = async (v) => [...new Uint8Array(await crypto.subtle.digest('SHA-256'
 // Найти заявку по сообщению в канале: по кнопкам под ним, а если их уже нет — по номеру телефона (сравниваем зашифрованный номер).
 async function findLead(env, msg) {
   for (const row of msg.reply_markup?.inline_keyboard || []) for (const b of row) {
-    const m = /^s:[qnd]:([A-Za-z0-9-]{8,40})$/.exec(b.callback_data || '');
+    const m = /^s:[qndcx]:([A-Za-z0-9-]{8,40})$/.exec(b.callback_data || '');
     if (m) return m[1];
   }
   const ph = /Телефон:\s*\+?(\d{10,15})/.exec(msg.text || '');
@@ -173,7 +185,7 @@ async function restoreButtons(env, post, fetchImpl) {
     if (saved.dealSum) saved.meta.d = saved.meta.d || 'ok';
     await renderStatus(env, orig, saved, id, fetchImpl);
   } else {
-    await tg(env, 'editMessageReplyMarkup', { chat_id: post.chat.id, message_id: orig.message_id, reply_markup: { inline_keyboard: [...linkRows(orig.reply_markup), statusKeyboard(id)] } }, fetchImpl);
+    await tg(env, 'editMessageReplyMarkup', { chat_id: post.chat.id, message_id: orig.message_id, reply_markup: { inline_keyboard: [...linkRows(orig.reply_markup), ...statusKeyboard(id)] } }, fetchImpl);
   }
   await env.LEADS.put('lead:' + id, JSON.stringify(saved), { expirationTtl: 90 * 86400 });
   await tg(env, 'deleteMessage', { chat_id: post.chat.id, message_id: post.message_id }, fetchImpl);

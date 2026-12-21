@@ -141,7 +141,7 @@ export async function handleStats(request, env) {
 
 // Выгрузка заявок для аналитики рекламы: без имён и телефонов (их на сервере и нет — только хэши).
 const LEAD_COLS = ['time', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'budget', 'need', 'city', 'status', 'deal_sum', 'status_time', 'sid'];
-const STATUS_NAME = { q: 'целевой', n: 'нецелевой', d: 'сделка' };
+const STATUS_NAME = { q: 'целевой', n: 'нецелевой', d: 'сделка', c: 'созвон', x: 'не ответил' };
 const almatyTimeFull = (ms) => (ms ? new Date(ms + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '');
 
 // Старые заявки хранили только ссылку (обрезанную до 300 символов) — достаём метки из неё, сколько сохранилось.

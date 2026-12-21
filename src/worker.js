@@ -102,7 +102,7 @@ export const waButton = (digits) => [{ text: 'Написать в WhatsApp', url
 
 export async function sendToTelegram(env, lead, fetchImpl = fetch) {
   const keyboard = [waButton(lead.digits)];
-  if (env.LEADS && lead.eventId) keyboard.push(statusKeyboard(lead.eventId));
+  if (env.LEADS && lead.eventId) keyboard.push(...statusKeyboard(lead.eventId));
   const res = await fetchImpl(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

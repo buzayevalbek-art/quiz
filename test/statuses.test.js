@@ -45,7 +45,7 @@ test('lead: buttons under the message, only hashed data stored for 90 days', asy
   assert.equal((await submit(env, f)).status, 200);
   const kb = f.of('sendMessage')[0].body.reply_markup.inline_keyboard;
   assert.equal(kb[0][0].url, 'https://wa.me/77011234567');
-  assert.deepEqual(kb[1].map((b) => b.callback_data), [`s:q:${ID}`, `s:n:${ID}`, `s:d:${ID}`]);
+  assert.deepEqual(kb.slice(1).map((r) => r.map((b) => b.callback_data)), [[`s:c:${ID}`, `s:x:${ID}`], [`s:q:${ID}`, `s:n:${ID}`, `s:d:${ID}`]]);
   const saved = env.LEADS.m.get('lead:' + ID);
   assert.ok(saved);
   assert.doesNotMatch(saved, /Айгерим|7011234567|Алматы/);
@@ -58,7 +58,8 @@ test('webhook rejects wrong secret', async () => {
   assert.equal(f.calls.length, 0);
 });
 
-const KB = (cur) => [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }], ['q', 'n', 'd'].map((c) => ({ text: (c === cur ? '• ' : '') + { q: '✅ Целевой', n: '❌ Нецелевой', d: '💰 Сделка' }[c], callback_data: `s:${c}:${ID}` }))];
+const LBL = { c: '📞 Созвон', x: '🔇 Не ответил', q: '✅ Целевой', n: '❌ Нецелевой', d: '💰 Сделка' };
+const KB = (cur) => [[{ text: 'Написать в WhatsApp', url: 'https://wa.me/77011234567' }], ...[['c', 'x'], ['q', 'n', 'd']].map((row) => row.map((c) => ({ text: (c === cur ? '• ' : '') + LBL[c], callback_data: `s:${c}:${ID}` })))];
 // Сообщение в канале после редактирования ботом — для следующего нажатия.
 const after = (edit) => ({ ...channelMsg, text: edit.text, entities: edit.entities, reply_markup: edit.reply_markup });
 const pressOn = (msg, code) => ({ callback_query: { id: 'cq', from: { id: 5, first_name: 'Альбек' }, data: `s:${code}:${ID}`, message: msg } });
@@ -87,10 +88,10 @@ test('status can be changed: целевой → нецелевой → целе�
   const env = makeEnv(); await submit(env, fake());
   const f1 = fake(); await hook(env, f1, press('q'));
   const f2 = fake(); await hook(env, f2, pressOn(after(f1.of('editMessageText')[0].body), 'n'));
-  assert.deepEqual(f2.of('META').map((c) => c.body.data[0].event_name), ['DisqualifiedLead']);
+  assert.equal(f2.of('META').length, 0); // «Нецелевой» в Facebook не уходит
   const e2 = f2.of('editMessageText')[0].body;
   assert.equal((e2.text.match(/#статус_/g) || []).length, 1);
-  assert.match(e2.text, /❌ Нецелевой — Альбек.*\nFacebook: «Целевой» ✓, «Нецелевой» ✓\nИстория: целевой .* → нецелевой .*\n#статус_нецелевой$/);
+  assert.match(e2.text, /❌ Нецелевой — Альбек.*\nFacebook: «Целевой» ✓\nИстория: целевой .* → нецелевой .*\n#статус_нецелевой$/);
   assert.ok(e2.text.startsWith(channelMsg.text + '\n\n❌'));
   assert.deepEqual(e2.reply_markup.inline_keyboard, KB('n'));
   assert.equal(f2.of('answerCallbackQuery')[0].body.text, 'Изменено: нецелевой');
@@ -107,11 +108,41 @@ test('only channel admins can set a status', async () => {
   assert.match(f.of('answerCallbackQuery')[0].body.text, /администратор/);
 });
 
-test('«Нецелевой» first: DisqualifiedLead to Meta', async () => {
+test('«Нецелевой» and «Не ответил»: only a mark, nothing to Meta', async () => {
   const env = makeEnv(); await submit(env, fake());
   const f = fake(); await hook(env, f, press('n'));
-  assert.deepEqual(f.of('META').map((c) => c.body.data[0].event_name), ['DisqualifiedLead']);
-  assert.match(f.of('editMessageText')[0].body.text, /❌ Нецелевой — Альбек.*\nFacebook: «Нецелевой» ✓\n#статус_нецелевой$/);
+  assert.equal(f.of('META').length, 0);
+  const e = f.of('editMessageText')[0].body;
+  assert.match(e.text, /❌ Нецелевой — Альбек, [^\n]*\n#статус_нецелевой$/);
+  const g = fake(); await hook(env, g, pressOn(after(e), 'x'));
+  assert.equal(g.of('META').length, 0);
+  assert.match(g.of('editMessageText')[0].body.text, /🔇 Не ответил — Альбек.*\nИстория: нецелевой .* → не ответил .*\n#статус_не_ответил$/);
+  assert.deepEqual(g.of('editMessageText')[0].body.reply_markup.inline_keyboard, KB('x'));
+});
+
+test('«Созвон»: Schedule to Meta once, with event time of the press and lead user data', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const t0 = Math.floor(Date.now() / 1000);
+  const f = fake(); await hook(env, f, press('c'));
+  const meta = f.of('META');
+  assert.equal(meta.length, 1);
+  const e = meta[0].body.data[0];
+  assert.equal(e.event_name, 'Schedule'); assert.equal(e.event_id, `${ID}-c`);
+  assert.ok(e.event_time >= t0); assert.deepEqual(e.user_data.ph, [h('77011234567')]);
+  const ed = f.of('editMessageText')[0].body;
+  assert.match(ed.text, /📞 Созвон — Альбек.*\nFacebook: «Созвон» ✓\n#статус_созвон$/);
+  assert.deepEqual(ed.reply_markup.inline_keyboard, KB('c'));
+  const g = fake(); await hook(env, g, pressOn(after(ed), 'x'));
+  const k = fake(); await hook(env, k, pressOn(after(g.of('editMessageText')[0].body), 'c'));
+  assert.equal(k.of('META').length, 0); // повторно Schedule не шлём
+});
+
+test('«Созвон» on a lead older than 7 days: not sent to Meta, says why', async () => {
+  const env = makeEnv(); await submit(env, fake());
+  const s = JSON.parse(env.LEADS.m.get('lead:' + ID)); s.at = Date.now() - 8 * 86400e3; env.LEADS.m.set('lead:' + ID, JSON.stringify(s));
+  const f = fake(); await hook(env, f, press('c'));
+  assert.equal(f.of('META').length, 0);
+  assert.match(f.of('editMessageText')[0].body.text, /Facebook: «Созвон» — не отправлено, заявке больше 7 дней/);
 });
 
 test('«Сделка» after «Целевой» + reply with sum → Purchase in KZT once, reply removed', async () => {

@@ -158,4 +158,8 @@ test('leads export: password required, full UTM, status and sum, no name or phon
   const text = await csv.text();
   assert.match(text, /^time,utm_source,/); assert.match(text, /zarabotal_vchera_v2/);
   assert.equal((await (await leadsReq(env, 'pass-123', '?from=2000-01-01&to=2000-01-02')).json()).leads.length, 0);
+  for (const [c, name] of [['c', 'созвон'], ['x', 'не ответил']]) {
+    const v = JSON.parse(env.LEADS.m.get(k)); v.status = c; env.LEADS.m.set(k, JSON.stringify(v));
+    assert.equal((await (await leadsReq(env, 'pass-123')).json()).leads[1].status, name);
+  }
 });
