@@ -256,3 +256,22 @@ test('«кнопки» on an unknown message: polite answer, nothing changed', a
   assert.equal(f.of('editMessageText').length, 0);
   assert.match(f.of('sendMessage')[0].body.text, /Не нашёл данные/);
 });
+
+test('creative line stays after every status button', async () => {
+  const env = makeEnv(); const f = fake();
+  await worker.fetch(new Request('https://x.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...lead, utm: { utm_source: 'ig', utm_content: 'ves_biznes_v1' } }) }), env, {}, f);
+  const sent = f.of('sendMessage')[0].body;
+  const text = sent.text.replace(/<[^>]+>/g, ''); // Telegram возвращает текст без разметки
+  const LINE = 'Ролик: Крео 1, Весь бизнес на одном экране\n';
+  assert.ok(text.includes(LINE));
+  const at = text.indexOf('Ролик:');
+  let msg = { chat: { id: -1001 }, message_id: 77, text, entities: [{ type: 'bold', offset: at, length: 6 }], reply_markup: sent.reply_markup };
+  for (const c of ['c', 'x', 'q', 'n', 'd']) {
+    const g = fake(); await hook(env, g, pressOn(msg, c));
+    const e = g.of('editMessageText')[0].body;
+    assert.ok(e.text.startsWith(text + '\n\n'), c);
+    assert.equal(e.text.split('Ролик:').length, 2);
+    assert.deepEqual(e.entities, [{ type: 'bold', offset: at, length: 6 }]);
+    msg = { ...msg, text: e.text, entities: e.entities, reply_markup: e.reply_markup };
+  }
+});

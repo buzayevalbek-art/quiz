@@ -117,16 +117,17 @@ test('city: translated to Russian, foreign country marked, empty when unknown', 
   assert.equal(geoCity({}), '');
 });
 
-test('city: stored with steps and lead, shown in lead message and stats', async () => {
+test('city: stored with steps and lead, shown in stats and export but not in the lead message', async () => {
   const env = makeEnv();
   const f = tg();
   const evReq = (sid, ev, city) => withCf(new Request('https://w.test/api/ev', { method: 'POST', headers: { origin: ORIGIN }, body: JSON.stringify({ sid, ev, content: 'A' }) }), { city, country: 'KZ' });
   await worker.fetch(evReq('dddddddd-1', 'visit', 'Shymkent'), env, {}, f);
   await worker.fetch(evReq('dddddddd-2', 'visit', 'Almaty'), env, {}, f);
-  const leadReq = withCf(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ ...lead, sid: 'dddddddd-1' }) }), { city: 'Shymkent', country: 'KZ' });
+  const leadReq = withCf(new Request('https://w.test/api/lead', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ ...lead, sid: 'dddddddd-1', event_id: 'ev-dddddddd' }) }), { city: 'Shymkent', country: 'KZ' });
   assert.equal((await worker.fetch(leadReq, env, {}, f)).status, 200);
   const msg = f.calls.find((c) => c.url.includes('sendMessage')).body.text;
-  assert.match(msg, /Город по интернету:<\/b> Шымкент \(примерно\)/);
+  assert.doesNotMatch(msg, /Город|Шымкент|примерно/);
+  assert.equal((await (await leadsReq(env, 'pass-123')).json()).leads[0].city, 'Шымкент'); // в выгрузке город остаётся
   const d = await (await data(env, 'pass-123')).json();
   assert.deepEqual(d.byCity.map((r) => [r.k, r.visit, r.lead]), [['Шымкент', 1, 1], ['Алматы', 1, 0]]);
   assert.match(reportText(d, 't'), /Заявки по городам<\/b> \(примерно\): Шымкент — 1/);

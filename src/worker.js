@@ -74,15 +74,26 @@ export function hashtags(l) {
   ].filter(Boolean).join(' ');
 }
 
+// Понятные названия роликов по метке utm_content. Метки нет в списке — в заявке будет сама метка.
+const CREATIVES = new Map([
+  ['ves_biznes_v1', 'Крео 1, Весь бизнес на одном экране'],
+  ['vyruchka_rastet_v3', 'Крео 2, Выручка растёт'],
+  ['zarabotal_vchera_v3', 'Крео 3, Заработал вчера'],
+  ['vyruchka_rastet_v2', 'Выручка растёт (декабрь)'],
+  ['zarabotal_vchera_v2', 'Заработал вчера (декабрь)'],
+  ['poteryal_zayavki_v2', 'Потерял заявки (декабрь)'],
+]);
+export const creativeName = (content) => CREATIVES.get(content) || content || '';
+
 export function formatLead(l) {
   const row = (k, v) => (v ? `<b>${k}:</b> ${esc(v)}\n` : '');
   const utm = Object.entries(l.utm).map(([k, v]) => `${k.replace('utm_', '')}=${v}`).join(', ');
   return (
     `🆕 <b>Заявка с опросника</b>\n\n` +
+    row('Ролик', creativeName(l.utm.utm_content)) +
     row('Имя', l.name) +
     row('Телефон', '+' + l.digits) +
     row('Город', l.city) +
-    row('Город по интернету', l.geo && l.geo + ' (примерно)') +
     row('Связь', l.contact) +
     '\n' +
     row('Нужно', l.need.join(', ')) +

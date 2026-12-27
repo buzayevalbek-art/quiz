@@ -96,3 +96,20 @@ test('CAPI runs in background when the platform gives waitUntil', async () => {
   await worker.fetch(req(withFb), capiEnv, { waitUntil: (p) => waited.push(p) }, f);
   assert.equal(waited.length, 1); await Promise.all(waited); assert.equal(f.calls.length, 2);
 });
+
+test('creative: readable name above the client name, unknown label as is, no line without a label', () => {
+  const text = (utm) => formatLead(parseLead({ ...good, utm }).lead);
+  const names = {
+    ves_biznes_v1: 'Крео 1, Весь бизнес на одном экране', vyruchka_rastet_v3: 'Крео 2, Выручка растёт', zarabotal_vchera_v3: 'Крео 3, Заработал вчера',
+    vyruchka_rastet_v2: 'Выручка растёт (декабрь)', zarabotal_vchera_v2: 'Заработал вчера (декабрь)', poteryal_zayavki_v2: 'Потерял заявки (декабрь)',
+  };
+  for (const [k, name] of Object.entries(names)) {
+    const t = text({ utm_source: 'ig', utm_content: k });
+    assert.ok(t.startsWith(`🆕 <b>Заявка с опросника</b>\n\n<b>Ролик:</b> ${name}\n<b>Имя:</b>`), t);
+    assert.ok(t.includes(`<b>Реклама:</b> source=ig, content=${k}`)); // строка «Реклама» прежняя
+  }
+  assert.ok(text({ utm_content: 'new_<b>' }).includes('<b>Ролик:</b> new_&lt;b&gt;\n'));
+  assert.ok(text({ utm_content: 'constructor' }).includes('<b>Ролик:</b> constructor\n'));
+  assert.ok(!text({ utm_source: 'ig' }).includes('Ролик'));
+  assert.ok(!text(undefined).includes('Ролик'));
+});
