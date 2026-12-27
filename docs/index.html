@@ -172,17 +172,17 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 </header>
 
 <section class="card">
-  <div class="eye"><i></i>Демо за 24 часа · бесплатно</div>
+  <div class="eye"><i></i>Созвон 15 минут + демо бесплатно</div>
   <h1 id="h1">Какую систему <span>собрать для вас?</span></h1>
-  <p class="lead" id="lead">Ответьте на 5 коротких вопросов — пришлю демо под ваш бизнес. Без звонков продажников.</p>
+  <p class="lead" id="lead">Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.</p>
   <script>
   /* Заголовок под ролик: по метке utm_content из ссылки объявления (подходит и v1, и v2). Без метки — общий заголовок. */
   (function(){
    var HERO={
-    ves_biznes:['Соберём весь ваш бизнес <span>на&nbsp;одном экране</span>','Ответьте на 5 коротких вопросов — пришлю демо под ваш бизнес. Без звонков продажников.'],
-    vyruchka_rastet:['Видеть выручку <span>каждый день?</span>','Соберу систему, где выручка, расходы и прибыль видны в одном окне. Ответьте на 5 вопросов — пришлю демо за 24 часа.'],
-    zarabotal_vchera:['Сколько вы заработали <span>вчера?</span>','Если ответ «надо посчитать» — соберу систему, где это видно за пару секунд. Ответьте на 5 вопросов — пришлю демо за 24 часа.'],
-    poteryal_zayavki:['Заявки теряются <span>в WhatsApp и Direct?</span>','Соберу их в одну CRM, чтобы ни один клиент не пропал. Ответьте на 5 вопросов — пришлю демо за 24 часа.']
+    ves_biznes:['Соберём весь ваш бизнес <span>на&nbsp;одном экране</span>','Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.'],
+    vyruchka_rastet:['Видеть выручку <span>каждый день?</span>','Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.'],
+    zarabotal_vchera:['Сколько вы заработали <span>вчера?</span>','Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.'],
+    poteryal_zayavki:['Заявки теряются <span>в WhatsApp и Direct?</span>','Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.']
    };
    var c='';try{c=new URLSearchParams(location.search).get('utm_content')||(JSON.parse(sessionStorage.getItem('utm'))||{}).utm_content||''}catch(e){}
    for(var k in HERO)if(c.indexOf(k)===0){document.getElementById('h1').innerHTML=HERO[k][0];document.getElementById('lead').textContent=HERO[k][1];break}
@@ -284,14 +284,14 @@ const views=[
 ()=>head(4,'Бюджет и сроки','Чтобы предложить решение, которое подходит по деньгам. Это не окончательная цена — её назовём после демо.')+
  `<div class="label">Какой бюджет готовы выделить</div>${chips('budget',BUDGET,st.budget,false)}
  <div class="label">Когда нужно запустить <small>· по желанию</small></div>${chips('timing',TIMING,st.timing,false)}`+nav(4),
-()=>head(5,'Куда прислать демо?','Оставьте контакты — пришлю демо вашей системы за 24 часа. Бесплатно и ни к чему не обязывает.')+
+()=>head(5,'Как с вами связаться?','Напишу вам, договоримся о созвоне на 15 минут, и я покажу демо под ваш бизнес. Бесплатно и ни к чему не обязывает.')+
  `<div class="grid2"><div class="field"><label for="nm">Имя</label><input id="nm" autocomplete="given-name" enterkeyhint="next" value="${esc(st.name)}" maxlength="60"></div>
  <div class="field"><label for="ph">Номер WhatsApp</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="send" placeholder="+7 700 000 00 00" value="${esc(st.phone)}" maxlength="20"></div></div>
- <p class="hint"><svg class="ic" viewBox="0 0 24 24" fill="#25d366"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Демо пришлю в WhatsApp на этот номер</p>
+ <p class="hint"><svg class="ic" viewBox="0 0 24 24" fill="#25d366"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Напишу в WhatsApp на этот номер</p>
  <input id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">`+nav(5,'Получить демо'),
 ()=>st.sent
  ?`<div class="done"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg></div>
- <h2>Заявка принята</h2><p class="sub" style="margin:0">Пришлю демо вашей системы в WhatsApp в течение 24 часов.</p>`
+ <h2>Заявка принята</h2><p class="sub" style="margin:0">Напишу вам в WhatsApp в течение 24 часов, договоримся о созвоне и покажу демо.</p>`
  :`<h2>${esc(st.name)}, заявка не отправилась</h2><p class="sub">Похоже, проблема со связью. Отправьте её одним нажатием — текст уже написан.</p>
  <div class="row2"><a class="go wa" href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text())}">Отправить в WhatsApp</a>
  <button type="button" class="go ghost" id="retry">Попробовать ещё раз</button></div>
