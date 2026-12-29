@@ -42,10 +42,10 @@ h2{font:600 clamp(18px,5.6vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:
 .sub{color:var(--mute);font-size:15px;margin:0 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
 .logo,.pill{flex:none;white-space:nowrap}.logo i{flex:none}
-@media(max-width:359px){.pill .long{display:none}#quiz .chip{font-size:14px;letter-spacing:-.01em;padding-left:10px;padding-right:10px}#quiz .prog{font-size:12.5px;letter-spacing:-.01em}.note{font-size:12px!important;letter-spacing:-.01em}}
+@media(max-width:359px){.card .eye{font-size:13px;white-space:nowrap;padding:7px 11px;letter-spacing:-.01em}.pill .long{display:none}#quiz .chip{font-size:14px;letter-spacing:-.01em;padding-left:10px;padding-right:10px}#quiz .prog{font-size:12.5px;letter-spacing:-.01em}.note{font-size:12px!important;letter-spacing:-.01em}}
 .lead,.foot{text-wrap:pretty}.err{text-wrap:balance}
 .pill.wa{display:inline-flex;gap:7px;align-items:center;border-color:#25d36655;background:#25d3661a}
-.bad input,input.bad,.chips.bad .chip,.opts.bad .opt,.packs.bad .pack{border-color:var(--err)!important}
+.bad input,input.bad,.chips.bad .chip:not(.plusn),.opts.bad .opt,.packs.bad .pack{border-color:var(--err)!important}
 .hint{display:flex;gap:8px;align-items:center;font-size:14px;color:#b9f5c9;background:#25d36614;border:1px solid #25d36640;border-radius:12px;padding:10px 12px;margin:2px 0 4px}
 .eye{display:inline-flex;gap:8px;align-items:center;background:#22c55e1f;border:1px solid #22c55e55;color:#b9f5c9;border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;margin:0 0 14px}
 .eye i{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e}
@@ -168,6 +168,11 @@ body.sent #quiz .sub{font-size:clamp(17px,4.6vw,20px);color:#c3c8ea}
 .err:empty{min-height:0;margin:0}
 .opt.tile .chk{position:absolute;top:12px;right:12px}
 @media(max-width:600px){.opts,.grid2{grid-template-columns:minmax(0,1fr)}.opts.main{grid-template-columns:repeat(2,minmax(0,1fr))}.brief div{grid-template-columns:minmax(0,1fr);gap:2px}.back{padding:0 18px}}
+.chip.plusn{border-style:dashed;border-color:#ffffff33!important;background:none;color:#c3c8ea}
+.q1{margin-bottom:14px}
+/* телефон: первый экран плотнее, чтобы карточки и «Дальше» были выше */
+@media(max-width:600px){.top{padding:10px 4px}.wrap>.card:first-of-type{padding:6px 4px 14px;margin-bottom:0}.eye{margin-bottom:10px}h1{margin-bottom:8px}.lead{margin-bottom:0}
+ .bar.b1{margin-bottom:14px}.q1{margin-bottom:10px}.opts.main .tile{padding:10px 12px;gap:6px}.opts.main .tile .ico{width:28px;height:28px;border-radius:9px}.opts.main .tile .ico svg{width:16px;height:16px}.opts.main .tile .chk{top:12px}.opts.main~.more{min-height:44px;padding:8px 12px}.opts.main~.navs{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script>
@@ -185,7 +190,7 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 </header>
 
 <section class="card">
-  <div class="eye"><i></i>Созвон 15 минут + демо бесплатно</div>
+  <div class="eye"><i></i>Созвон 15 минут + бесплатное ДЕМО</div>
   <h1 id="h1">Какую систему <span>собрать для вас?</span></h1>
   <p class="lead" id="lead">Ответьте на 5 коротких вопросов, потом созвонимся на 15 минут, и я бесплатно покажу вам демо под ваш бизнес.</p>
   <script>
@@ -263,6 +268,10 @@ const AUTO=[['Клиенты и продажи',['Заявки и клиенты
 ['Деньги',['Финансы и расходы','Касса и смены','Себестоимость и наценка','Долги клиентов','Оплаты Kaspi','Документы, счета, договоры']],
 ['Команда',['Задачи и контроль','Зарплаты и KPI сотрудников','Учёт рабочего времени']],
 ['Отчёты и маркетинг',['Отчёты для владельца','Реклама и её окупаемость','Отзывы и качество сервиса']]];
+/* Шаг 3: в каждом разделе сначала частые задачи, редкие — под «+ ещё N» в этом же разделе */
+const RARE=['Контроль менеджеров и звонков','Повторные продажи и лояльность','Рассылки и напоминания','Закупки и поставщики','Доставка и курьеры','Производство и заказы','Себестоимость и наценка','Долги клиентов','Оплаты Kaspi','Документы, счета, договоры'];
+const autoGroup=([g,list],i)=>{const rare=list.filter(x=>RARE.includes(x)),open=!rare.length||(st.openG||[]).includes(i)||rare.some(x=>st.auto.includes(x));
+ return `<div class="label">${g}</div>`+chips('auto',open?list:list.filter(x=>!rare.includes(x)),st.auto,true).replace(/<\/div>$/,open?'</div>':`<button type="button" class="chip plusn" data-g-open="${i}">+ ещё ${rare.length}</button></div>`)};
 const UNSURE='Пока не знаю, подскажите';
 const BUDGET=['200–500 тыс. ₸','500–800 тыс. ₸','От 800 тыс. ₸',UNSURE];
 const TIMING=['Срочно, за 2 недели','В течение месяца','За 1–3 месяца','Пока изучаю варианты'];
@@ -285,18 +294,18 @@ const nav=(n,label='Дальше')=>`<p class="err" id="err"></p><div class="nav
 
 const views=[
 ()=>{const all=MAIN.every(m=>st.main.includes(m[0]));
- return `<div class="prog"><span>Шаг 1 из ${TOTAL} · можно несколько</span><span>⏱ 2 мин</span></div><div class="bar"><i style="width:4%"></i></div>`+
+ return `<div class="prog"><span>Шаг 1 из ${TOTAL} · можно несколько</span><span>⏱ 2 мин</span></div><div class="bar b1"><i style="width:4%"></i></div><h2 class="q1">Что вам нужно?</h2>`+
  `<div class="opts main">${MAIN.map(([k,t])=>opt(k,t,TILE[k],st.main.includes(k),'tile')).join('')}${opt('all','Всё вместе',TILE.all,all,'tile')}</div>
  ${st.more||st.add.length?`<div class="label">Можно добавить <small>· по желанию</small></div>
  <div class="opts">${ADD.map(([k,t,d])=>opt(k,t,d,st.add.includes(k),'add')).join('')}</div>`:`<button type="button" class="more" id="more">+ Ещё: бот, ИИ-агент, сайт и другое</button>`}`+nav(1)},
 ()=>head(2,'Какой у вас бизнес?','Ниша и размер команды — от этого зависит, что войдёт в систему и сколько она будет стоить.')+
- `<div class="field"><label for="niche">Чем занимается ваш бизнес</label><input id="niche" enterkeyhint="next" placeholder="Например: стоматология, 2 филиала" value="${esc(st.niche)}" maxlength="120"></div>
+ `<div class="field"><label for="niche">Чем занимается ваш бизнес</label><input id="niche" enterkeyhint="next" placeholder="Например: салон красоты" value="${esc(st.niche)}" maxlength="120"></div>
  <div class="label">Сколько человек в команде</div>${chips('size',SIZE,st.size,false)}`+nav(2),
 ()=>head(3,'Что хотите оцифровать и автоматизировать?','Отметьте хотя бы один пункт — всё, что сейчас отнимает время или теряется.')+
- `<div id="autos">`+AUTO.map(([g,list])=>`<div class="label">${g}</div>${chips('auto',list,st.auto,true)}`).join('')+`</div>`+
+ `<div id="autos">`+AUTO.map(autoGroup).join('')+`</div>`+
  `<div class="label">Где сейчас ведёте учёт <small>· по желанию</small></div>${chips('now',NOW,st.now,true)}
  <div class="label">Своими словами <small>· по желанию</small></div>
- <textarea id="wish" maxlength="1000" placeholder="Например: заявки приходят в WhatsApp и Instagram, теряются. Хочу, чтобы всё падало в одну CRM и бот напоминал менеджеру.">${esc(st.wish)}</textarea>`+nav(3),
+ <textarea id="wish" maxlength="1000" placeholder="Например: заявки из&nbsp;WhatsApp и&nbsp;Instagram теряются, хочу видеть всё в&nbsp;одной CRM.">${esc(st.wish)}</textarea>`+nav(3),
 ()=>head(4,'Какой бюджет на проект?','Разовая оплата за готовую систему, а не ежемесячный платёж.')+
  `${packs()}<p class="note">Точную стоимость назовём после созвона, <span style="white-space:nowrap">она зависит от задач</span></p>
  <div class="label">Когда нужно запустить <small>· по желанию</small></div>${chips('timing',TIMING,st.timing,false)}`+nav(4),
@@ -367,6 +376,8 @@ function validate(){
 
 Q.addEventListener('click',e=>{
  if(e.target.closest('#more')){st.more=true;render();const f=Q.querySelector('.opt.add');if(f)f.focus();return}
+ const pg=e.target.closest('.plusn');
+ if(pg){sync();const i=+pg.dataset.gOpen,n=pg.parentElement.children.length-1;st.openG=[...(st.openG||[]),i];render();Q.querySelectorAll('#autos .chips')[i].children[n]?.focus({preventScroll:true});return}
  const o=e.target.closest('.opt');
  if(o){const k=o.dataset.o;if(!st.started){st.started=true;track('trackCustom','QuizStart')}stat('start');
   if(k==='all'){const on=MAIN.every(m=>st.main.includes(m[0]));st.main=on?[]:MAIN.map(m=>m[0])}
