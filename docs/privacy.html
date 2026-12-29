@@ -96,5 +96,12 @@ WhatsApp: +7 700 024 10 16</p>
 
 <footer class="foot">© Buzayev · <a href="https://t.me/BuzayevAlbek">Telegram</a> · <a href="https://wa.me/77000241016">WhatsApp</a></footer>
 </div>
+<script>
+/* Короткие слова (и, в, на, она…) не остаются в конце строки: приклеиваем их к следующему слову. Чипы не трогаем — их текст уходит в заявку. */
+function nb(root){const w=document.createTreeWalker(root,4);let n;while(n=w.nextNode()){if(n.parentElement.closest('script,style,textarea,.chip,.sys .m'))continue;
+ let t=n.data;for(let i=0;i<2;i++)t=t.replace(/(^|[\s(«"])([а-яё]{1,2}|она|они|для|без|под|при|или) (?=\S)/gi,'$1$2\u00a0');
+ t=t.replace(/ ([—–]) /g,'\u00a0$1 ').replace(/(\d) (?=[а-яё])/gi,'$1\u00a0').replace(/(шага?) (?=\d)/gi,'$1\u00a0');if(t!==n.data)n.data=t}}
+nb(document.body);
+</script>
 </body>
 </html>

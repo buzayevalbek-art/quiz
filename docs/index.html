@@ -36,11 +36,14 @@ a{color:inherit}
 .wrap>.card:first-of-type{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;padding:clamp(14px,3vw,28px) 4px clamp(18px,3vw,28px)}
 h1{font:700 clamp(26px,6.9vw,48px)/1.1 var(--head);letter-spacing:-.03em;margin:0 0 12px;text-wrap:balance}
 h1 span{background:linear-gradient(90deg,#a48bff,#3ee0d0);-webkit-background-clip:text;background-clip:text;color:transparent}
-h1,h2{overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+h1,h2{overflow-wrap:break-word}
 h2{font:600 clamp(18px,5.6vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
 .lead{font-size:clamp(16px,2.1vw,19px);line-height:1.5;margin:0 0 18px;max-width:600px;color:#c3c8ea}
 .sub{color:var(--mute);font-size:15px;margin:0 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
+.logo,.pill{flex:none;white-space:nowrap}.logo i{flex:none}
+@media(max-width:359px){.pill .long{display:none}#quiz .chip{font-size:14px;letter-spacing:-.01em;padding-left:10px;padding-right:10px}#quiz .prog{font-size:12.5px;letter-spacing:-.01em}.note{font-size:12px!important;letter-spacing:-.01em}}
+.lead,.foot{text-wrap:pretty}.err,.pack li,.pack small{text-wrap:balance}
 .pill.wa{display:inline-flex;gap:7px;align-items:center;border-color:#25d36655;background:#25d3661a}
 .bad input,input.bad,.chips.bad .chip,.opts.bad .opt,.packs.bad .pack{border-color:var(--err)!important}
 .hint{display:flex;gap:8px;align-items:center;font-size:14px;color:#b9f5c9;background:#25d36614;border:1px solid #25d36640;border-radius:12px;padding:10px 12px;margin:2px 0 4px}
@@ -148,7 +151,7 @@ body.sent #quiz .sub{font-size:clamp(17px,4.6vw,20px);color:#c3c8ea}
 .sys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
 .sys .m{background:#8b6cff2e;border:1px solid #8b6cff66;color:#e1d9ff;border-radius:999px;padding:6px 12px;font-size:14px;font-weight:500}
 .sys .m.x{background:#3ee0d01f;border-color:#3ee0d066;color:#b6f5ee}
-.sys .plus{color:var(--mute)}
+.sys .plus{color:var(--mute)}.sys .pl{display:inline-flex;gap:6px;align-items:center}
 .sys .empty{color:var(--mute);font-size:15px}
 .brief{background:#ffffff08;border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin:16px 0}
 .brief div{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
@@ -183,7 +186,7 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 <div class="wrap">
 <header class="top">
   <a class="logo" href="./"><i></i>Buzayev</a>
-  <a class="pill wa" href="https://wa.me/77000241016"><svg class="ic" viewBox="0 0 24 24" fill="#25d366"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>Написать в WhatsApp</a>
+  <a class="pill wa" href="https://wa.me/77000241016"><svg class="ic" viewBox="0 0 24 24" fill="#25d366"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg><span><span class="long">Написать в </span>WhatsApp</span></a>
 </header>
 
 <section class="card">
@@ -214,7 +217,7 @@ fbq('init',window.PIXEL_ID);fbq('track','PageView');}
 </section>
 
 <footer class="foot">
-  Отправляя заявку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a><br>
+  Отправляя заявку, вы соглашаетесь с&nbsp;<a href="privacy.html">политикой конфиденциальности</a><br>
   © Buzayev · <a href="https://t.me/BuzayevAlbek">Telegram</a> · <a href="https://wa.me/77000241016">WhatsApp</a>
 </footer>
 </div>
@@ -335,16 +338,20 @@ function sysView(){
  const items=[...st.main.map(k=>[name(MAIN,k),'m']),...st.add.map(k=>[name(ADD,k),'m x'])],labels=items.map(i=>i[0]);
  const box=document.getElementById('sys');
  const draw=()=>{let n=0;
-  box.innerHTML=items.length?items.map(([t,c])=>sysPrev.includes(t)?`<span class="${c}">${t}</span>`:`<span class="${c} in" style="animation-delay:${n++*70}ms">${t}</span>`).join('<span class="plus">+</span>'):'<span class="empty">Пока ничего не выбрано — начните с шага 1.</span>';
+  box.innerHTML=items.length?items.map(([t,c],i)=>'<span class="pl">'+(sysPrev.includes(t)?`<span class="${c}">${t}</span>`:`<span class="${c} in" style="animation-delay:${n++*70}ms">${t}</span>`)+(i<items.length-1?'<span class="plus">+</span>':'')+'</span>').join(''):'<span class="empty">Пока ничего не выбрано — начните с шага 1.</span>';
   sysPrev=labels};
  clearTimeout(sysT);
  const gone=[...box.querySelectorAll('.m')].filter(e=>!labels.includes(e.textContent));
  if(gone.length&&!calm()){gone.forEach(e=>e.classList.add('out'));sysT=setTimeout(draw,180)}else draw();
 }
 
+/* Короткие слова (и, в, на, она…) не остаются в конце строки: приклеиваем их к следующему слову. Чипы не трогаем — их текст уходит в заявку. */
+function nb(root){const w=document.createTreeWalker(root,4);let n;while(n=w.nextNode()){if(n.parentElement.closest('script,style,textarea,.chip,.sys .m'))continue;
+ let t=n.data;for(let i=0;i<2;i++)t=t.replace(/(^|[\s(«"])([а-яё]{1,2}|она|они|для|без|под|при|или) (?=\S)/gi,'$1$2\u00a0');
+ t=t.replace(/ ([—–]) /g,'\u00a0$1 ').replace(/(\d) (?=[а-яё])/gi,'$1\u00a0').replace(/(шага?) (?=\d)/gi,'$1\u00a0').replace(/(Telegram|WhatsApp|ИИ)-(?=[а-яё])/g,'$1-\u2060');if(t!==n.data)n.data=t}}
 function render(focus){
  if(st.step>=1&&st.step<=4){stat('start');stat('q'+(st.step+1))}
- Q.innerHTML=focus||!Q.innerHTML?`<div class="step">${views[st.step]()}</div>`:`<div>${views[st.step]()}</div>`;sysView();save();
+ Q.innerHTML=focus||!Q.innerHTML?`<div class="step">${views[st.step]()}</div>`:`<div>${views[st.step]()}</div>`;nb(Q);sysView();save();
  const done=st.step===5&&st.sent;document.body.classList.toggle('sent',done);
  if(done)window.scrollTo(0,0);else if(focus)Q.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});
 }
@@ -399,7 +406,7 @@ async function submit(btn){
  if(ok)track('track','Lead',{content_name:'Опросник',content_category:st.budget,need:body.need.join(', ')},{eventID:body.event_id});render(true);
 }
 function showErr([msg,sel]){
- document.getElementById('err').textContent=msg;
+ const er=document.getElementById('err');er.textContent=msg;nb(er);
  Q.querySelectorAll('.bad').forEach(x=>x.classList.remove('bad'));
  const t=Q.querySelector(sel);if(!t)return;
  const box=sel==='#autos'?t.querySelectorAll('.chips'):[t];box.forEach(x=>x.classList.add('bad'));
@@ -416,7 +423,7 @@ Q.addEventListener('input',e=>{
 });
 Q.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();const n=document.getElementById('next');if(n)n.click()}});
 Q.addEventListener('change',sync);
-render();
+render();nb(document.body);
 }
 </script>
 </body>
