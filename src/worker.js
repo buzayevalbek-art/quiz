@@ -59,7 +59,7 @@ export function parseLead(raw) {
   return { lead };
 }
 
-// Хэштеги для поиска в канале: нажмёте на #бюджет_1_5_3_млн — Telegram покажет все такие заявки.
+// Хэштеги для поиска в канале: нажмёте на #бюджет_бизнес_500_800_тыс — Telegram покажет все такие заявки.
 export const tag = (prefix, v) => {
   const slug = String(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 40);
   return slug ? `#${prefix}${slug}` : '';

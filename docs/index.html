@@ -42,7 +42,7 @@ h2{font:600 clamp(18px,5.6vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:
 .sub{color:var(--mute);font-size:15px;margin:0 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
 .pill.wa{display:inline-flex;gap:7px;align-items:center;border-color:#25d36655;background:#25d3661a}
-.bad input,input.bad,.chips.bad .chip,.opts.bad .opt{border-color:var(--err)!important}
+.bad input,input.bad,.chips.bad .chip,.opts.bad .opt,.packs.bad .pack{border-color:var(--err)!important}
 .hint{display:flex;gap:8px;align-items:center;font-size:14px;color:#b9f5c9;background:#25d36614;border:1px solid #25d36640;border-radius:12px;padding:10px 12px;margin:2px 0 4px}
 .eye{display:inline-flex;gap:8px;align-items:center;background:#22c55e1f;border:1px solid #22c55e55;color:#b9f5c9;border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;margin:0 0 14px}
 .eye i{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e}
@@ -71,6 +71,21 @@ h2{font:600 clamp(18px,5.6vw,26px)/1.2 var(--head);letter-spacing:-.02em;margin:
 .opt.all[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 1px #fff inset}.opt.all[aria-pressed=true] .chk{background:#fff;border-color:#fff;color:#5b3fe0}
 .opt.add .ico{background:#3ee0d024;color:var(--cyan)}
 /* chips */
+.packs{display:grid;gap:10px;margin-top:16px}
+.pack{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:12px;align-items:start;text-align:left;background:var(--card2);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;color:var(--ink);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s,transform .15s}
+@media(hover:hover){.pack:hover{border-color:#ffffff38}}
+.pack:active{transform:scale(.985)}
+.pack .ph{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.pack b{font-weight:600;font-size:16px}
+.pack em{font-style:normal;font-size:12px;font-weight:600;color:#b9f5c9;background:#25d3661f;border:1px solid #25d36640;border-radius:999px;padding:2px 9px}
+.pack .pp{display:block;font-size:19px;font-weight:700;margin:2px 0 6px}
+.pack small{display:block;color:#c3c8ea;font-size:14px;line-height:1.4;padding-left:10px;text-indent:-10px}
+.pack .chk{width:22px;height:22px;border-radius:50%;border:1.5px solid #ffffff40;display:grid;place-items:center;color:#fff}
+.pack .chk svg{width:14px;height:14px;opacity:0}
+.pack[aria-pressed=true]{border-color:var(--vio);background:#8b6cff1f}
+.pack[aria-pressed=true] .chk{background:var(--vio);border-color:var(--vio)}.pack[aria-pressed=true] .chk svg{opacity:1}
+.pack.slim{align-items:center;min-height:52px}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1.5px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;font-size:15px;padding:9px 15px;border-radius:999px;cursor:pointer;min-height:44px;transition:border-color .15s,background-color .15s}
 @media(hover:hover){.chip:hover{border-color:#ffffff38}}
@@ -79,7 +94,7 @@ input,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);backgroun
 input::placeholder,textarea::placeholder{color:#7d84ad}
 textarea{min-height:110px;resize:vertical;line-height:1.45}
 input:focus,textarea:focus{border-color:var(--vio);background:#8b6cff14}
-.opt:focus-visible,.chip:focus-visible,.next:focus-visible,.back:focus-visible,.go:focus-visible,a:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.opt:focus-visible,.pack:focus-visible,.chip:focus-visible,.next:focus-visible,.back:focus-visible,.go:focus-visible,a:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
 .field{margin-bottom:12px}.field label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .err{color:var(--err);font-size:14px;min-height:21px;margin:12px 0 0}
@@ -111,7 +126,7 @@ body.sent #quiz .sub{font-size:clamp(17px,4.6vw,20px);color:#c3c8ea}
  body::before{animation:glow 16s ease-in-out infinite alternate;will-change:transform,opacity}
  @keyframes glow{0%{transform:translate(0,0) scale(1);opacity:.85}50%{transform:translate(-60px,40px) scale(1.12);opacity:1}100%{transform:translate(30px,70px) scale(.95);opacity:.75}}
  /* 3. отклик на выбор */
- .opt.pop{animation:flash .55s ease-out}.opt.pop .chk{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+ .opt.pop{animation:flash .55s ease-out}.opt.pop .chk,.pack.pop .chk{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
  .chip.pop{animation:chipPop .3s cubic-bezier(.3,1.6,.5,1)}
  @keyframes flash{from{box-shadow:0 0 0 5px #8b6cff55}to{box-shadow:0 0 0 0 #8b6cff00}}
  @keyframes pop{from{transform:scale(.4)}}
@@ -250,12 +265,20 @@ const AUTO=[['Клиенты и продажи',['Заявки и клиенты
 ['Деньги',['Финансы и расходы','Касса и смены','Себестоимость и наценка','Долги клиентов','Оплаты Kaspi','Документы, счета, договоры']],
 ['Команда',['Задачи и контроль','Зарплаты и KPI сотрудников','Учёт рабочего времени']],
 ['Отчёты и маркетинг',['Отчёты для владельца','Реклама и её окупаемость','Отзывы и качество сервиса']]];
-const BUDGET=['До 300 тыс. ₸','300–700 тыс. ₸','700 тыс. – 1,5 млн ₸','1,5–3 млн ₸','Больше 3 млн ₸','Пока не знаю, нужна консультация'];
+// Пакеты: [название, цена, пункты, рекомендуем]. В заявку уходит «Название: цена».
+const PACKS=[
+ ['Старт','200–500 тыс. ₸',['Одна задача: CRM или простой учёт','Для небольшой команды']],
+ ['Бизнес','500–800 тыс. ₸',['CRM, учёт и аналитика вместе','Заявки, склад, финансы на одном экране'],true],
+ ['Под ключ','от 800 тыс. ₸',['Всё из «Бизнеса»','ИИ-агент, Telegram-бот, несколько точек']]
+];
+const UNSURE='Пока не знаю, подскажите';
+const BUDGET=[...PACKS.map(([t,p])=>`${t}: ${p}`),UNSURE];
 const TIMING=['Срочно, за 2 недели','В течение месяца','За 1–3 месяца','Пока изучаю варианты'];
 const NOW=['Excel / Google Таблицы','Тетрадь / блокнот','1С','МойСклад','WhatsApp-чаты','Другая CRM','Нигде'];
 
 let st={step:0,main:[],add:[],niche:'',size:'',auto:[],now:[],wish:'',budget:'',timing:'',name:'',phone:'',city:'',contact:'WhatsApp',sent:false};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')st={...st,...s}}catch(e){}
+if(!BUDGET.includes(st.budget))st.budget=''; // в браузере мог остаться вариант из старой анкеты
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const name=(list,k)=>list.find(x=>x[0]===k)[1];
@@ -264,7 +287,9 @@ const TOTAL=5;
 
 const opt=(id,t,d,on,cls='')=>`<button type="button" class="opt ${cls}" data-o="${id}" aria-pressed="${on}"><span class="ico"><svg viewBox="0 0 24 24">${I[id]}</svg></span><span><b>${t}</b><small>${d}</small></span><span class="chk">${check}</span></button>`;
 const chips=(group,list,sel,multi)=>`<div class="chips" data-g="${group}" data-multi="${multi}">${list.map(t=>`<button type="button" class="chip" aria-pressed="${multi?sel.includes(t):sel===t}">${esc(t)}</button>`).join('')}</div>`;
-const head=(n,title,sub)=>`<div class="prog"><span>Шаг ${n} из ${TOTAL}</span><span>${Math.round((n-1)/TOTAL*100)}%</span></div><div class="bar"><i style="width:${(n-1)/TOTAL*100}%"></i></div><h2>${title}</h2><p class="sub">${sub}</p>`;
+const head=(n,title,sub)=>`<div class="prog"><span>Шаг ${n} из ${TOTAL}</span><span>${Math.round((n-1)/TOTAL*100)}%</span></div><div class="bar"><i style="width:${(n-1)/TOTAL*100}%"></i></div><h2>${title}</h2>${sub?`<p class="sub">${sub}</p>`:''}`;
+const pack=(v,html,cls='')=>`<button type="button" class="pack ${cls}" data-v="${esc(v)}" aria-pressed="${st.budget===v}"><span class="pt">${html}</span><span class="chk">${check}</span></button>`;
+const packs=()=>`<div class="packs" data-g="budget" data-multi="false">${PACKS.map(([t,p,list,rec],i)=>pack(BUDGET[i],`<span class="ph"><b>${t}</b>${rec?'<em>Рекомендуем</em>':''}</span><span class="pp">${p}</span>${list.map(x=>`<small>- ${x}</small>`).join('')}`)).join('')}${pack(UNSURE,`<b>${UNSURE}</b>`,'slim')}</div>`;
 const nav=(n,label='Дальше')=>`<p class="err" id="err"></p><div class="navs">${n>1?'<button type="button" class="back" id="back">Назад</button>':''}<button type="button" class="next" id="next">${label}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>`;
 
 const views=[
@@ -281,8 +306,8 @@ const views=[
  `<div class="label">Где сейчас ведёте учёт <small>· по желанию</small></div>${chips('now',NOW,st.now,true)}
  <div class="label">Своими словами <small>· по желанию</small></div>
  <textarea id="wish" maxlength="1000" placeholder="Например: заявки приходят в WhatsApp и Instagram, теряются. Хочу, чтобы всё падало в одну CRM и бот напоминал менеджеру.">${esc(st.wish)}</textarea>`+nav(3),
-()=>head(4,'Бюджет и сроки','Чтобы предложить решение, которое подходит по деньгам. Это не окончательная цена — её назовём после демо.')+
- `<div class="label">Какой бюджет готовы выделить</div>${chips('budget',BUDGET,st.budget,false)}
+()=>head(4,'Какой вариант вам ближе?','')+
+ `${packs()}<p class="note">Точную стоимость назовём после созвона, <span style="white-space:nowrap">она зависит от задач</span></p>
  <div class="label">Когда нужно запустить <small>· по желанию</small></div>${chips('timing',TIMING,st.timing,false)}`+nav(4),
 ()=>head(5,'Как с вами связаться?','Напишу вам, договоримся о созвоне на 15 минут, и я покажу демо под ваш бизнес. Бесплатно и ни к чему не обязывает.')+
  `<div class="grid2"><div class="field"><label for="nm">Имя</label><input id="nm" autocomplete="given-name" enterkeyhint="next" value="${esc(st.name)}" maxlength="60"></div>
@@ -339,7 +364,7 @@ function validate(){
  if(s===1&&letters(st.niche)<3)return ['Напишите, чем занимается ваш бизнес — например «салон красоты» или «магазин одежды».','#niche'];
  if(s===1&&!st.size)return ['Выберите, сколько человек в команде.','[data-g="size"]'];
  if(s===2&&!st.auto.length)return ['Отметьте хотя бы одну задачу из списка.','#autos'];
- if(s===3&&!st.budget)return ['Выберите бюджет — или «Пока не знаю, нужна консультация».','[data-g="budget"]'];
+ if(s===3&&!st.budget)return ['Выберите вариант — или «Пока не знаю, подскажите».','[data-g="budget"]'];
  if(s===4&&(letters(st.name)<2||/\d/.test(st.name)))return ['Напишите ваше имя.','#nm'];
  if(s===4&&!phoneOk(st.phone))return ['Проверьте номер WhatsApp — например +7 701 123 45 67.','#ph'];
  return '';
@@ -352,11 +377,11 @@ Q.addEventListener('click',e=>{
   if(k==='all'){const on=MAIN.every(m=>st.main.includes(m[0]));st.main=on?[]:MAIN.map(m=>m[0])}
   else{const list=MAIN.some(m=>m[0]===k)?'main':'add';st[list]=st[list].includes(k)?st[list].filter(x=>x!==k):[...st[list],k]}
   render();const b=Q.querySelector(`[data-o="${k}"]`);if(b){b.focus();if(b.getAttribute('aria-pressed')==='true')b.classList.add('pop')}return}
- const c=e.target.closest('.chip');
- if(c){sync();const g=c.closest('.chips'),key=g.dataset.g,t=c.textContent;
+ const c=e.target.closest('.chip,.pack');
+ if(c){sync();const g=c.closest('[data-g]'),key=g.dataset.g,val=x=>x.dataset.v||x.textContent,t=val(c);
   if(g.dataset.multi==='true')st[key]=st[key].includes(t)?st[key].filter(x=>x!==t):[...st[key],t];
   else st[key]=st[key]===t&&key!=='contact'?'':t;
-  render();const b=[...Q.querySelectorAll(`[data-g="${key}"] .chip`)].find(x=>x.textContent===t);if(b){b.focus();if(b.getAttribute('aria-pressed')==='true')b.classList.add('pop')}return}
+  render();const b=[...Q.querySelectorAll(`[data-g="${key}"] .chip,[data-g="${key}"] .pack`)].find(x=>val(x)===t);if(b){b.focus();if(b.getAttribute('aria-pressed')==='true')b.classList.add('pop')}return}
  if(e.target.closest('#next')){sync();const m=validate();if(m){showErr(m);return}
   if(st.step===4){submit(e.target.closest('#next'));return}
   st.step++;track('trackCustom','QuizStep',{step:st.step+1});render(true);return}
